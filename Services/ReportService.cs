@@ -57,7 +57,7 @@ public class ReportService
             .FirstOrDefault(r => r.Id == reportId);
 
     /// <summary>保存草稿。允许反复保存，覆盖原有内容。</summary>
-    public void SaveDraft(int examId, string findings, string impression)
+    public void SaveDraft(int examId, string findings, string impression, bool isPositive = false)
     {
         EnsureCanWrite();
 
@@ -70,7 +70,7 @@ public class ReportService
         var report = _db.Reports.FirstOrDefault(r => r.ExamId == examId);
         if (report is null)
         {
-            report = new Report { ExamId = examId, CreatedAt = DateTime.Now };
+            report = new Report { ExamId = examId, CreatedAt = DateTime.Now, AuthorId = _current.Id };
             _db.Reports.Add(report);
         }
         else if (report.Status == ReportStatus.PendingReview)
@@ -85,13 +85,15 @@ public class ReportService
         report.Findings = findings?.Trim() ?? string.Empty;
         report.Impression = impression?.Trim() ?? string.Empty;
         report.Status = ReportStatus.Draft;
+        report.IsPositive = isPositive;
+        report.AuthorId ??= _current.Id;
 
         _db.SaveChanges();
         _audit.Log("保存报告草稿", $"检查号 {exam.ExamNo}");
     }
 
     /// <summary>提交审核：草稿/已退回 → 待审核，同时检查状态置为「已报告」。</summary>
-    public void Submit(int examId, string findings, string impression)
+    public void Submit(int examId, string findings, string impression, bool isPositive = false)
     {
         EnsureCanWrite();
 
@@ -109,16 +111,45 @@ public class ReportService
         if (report.Status == ReportStatus.Approved)
             throw new BusinessException("报告已审核通过，不能再提交。");
 
+        // 退回后重写计一次修改，属质控负向项
+        if (report.Status == ReportStatus.Rejected)
+            report.ModifyCount++;
+
         report.Findings = findings?.Trim() ?? string.Empty;
         report.Impression = impression.Trim();
         report.Status = ReportStatus.PendingReview;
         report.SubmittedAt = DateTime.Now;
         report.RejectReason = string.Empty;
+        report.IsPositive = isPositive;
+        report.AuthorId ??= _current.Id;
 
         exam.Status = ExamStatus.Reported;
 
         _db.SaveChanges();
         _audit.Log("提交报告审核", $"检查号 {exam.ExamNo}");
+    }
+
+    /// <summary>撤回报告：待审核 → 草稿，由书写医生本人操作，撤回次数计入质控。</summary>
+    public void Withdraw(int examId)
+    {
+        EnsureCanWrite();
+
+        var report = _db.Reports.FirstOrDefault(r => r.ExamId == examId)
+            ?? throw new BusinessException("报告不存在。");
+
+        if (report.Status != ReportStatus.PendingReview)
+            throw new BusinessException("只有「待审核」的报告可以撤回。");
+
+        report.Status = ReportStatus.Draft;
+        report.WithdrawCount++;
+        report.SubmittedAt = null;
+
+        var exam = _db.Exams.FirstOrDefault(e => e.Id == examId);
+        if (exam is not null && exam.Status == ExamStatus.Reported)
+            exam.Status = ExamStatus.Completed;
+
+        _db.SaveChanges();
+        _audit.Log("撤回报告", $"检查号 {exam?.ExamNo}");
     }
 
     /// <summary>审核通过：待审核 → 已审核，检查状态置为「已审核」。</summary>

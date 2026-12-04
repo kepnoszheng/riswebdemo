@@ -1,0 +1,265 @@
+@model RisWebDemo.Services.WorkloadReport
+@using RisWebDemo.Models
+@{
+    ViewData["Title"] = "工作量报表";
+    ViewData["Subtitle"] = "按医生统计报告书写量与审核量，口径可配置";
+    var modalityCodes = WorkloadDefaults.ModalityCodes;
+}
+
+<div class="stack">
+
+    <div class="card">
+        <div class="card-body">
+            <form method="get" class="filter-bar">
+                <div class="filter-item">
+                    <label class="label">开始日期</label>
+                    <input type="date" name="from" value="@ViewData["From"]" />
+                </div>
+                <div class="filter-item">
+                    <label class="label">结束日期</label>
+                    <input type="date" name="to" value="@ViewData["To"]" />
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary">生成报表</button>
+                    <a class="btn btn-secondary" asp-action="Export"
+                       asp-route-from="@ViewData["From"]" asp-route-to="@ViewData["To"]">导出 CSV</a>
+                    <a class="btn btn-ghost" asp-action="Config">口径与模板</a>
+                </div>
+                <div class="filter-meta">
+                    当前口径：<strong>@Model.TemplateName</strong>
+                    <span class="muted">· 急诊系数 @Model.Get("Factor.Emergency").ToString("0.##") 倍</span>
+                    <span class="muted">· 时限 普通 @Model.NormalThreshold.ToString("0.##") 分 / 急诊 @Model.EmergencyThreshold.ToString("0.##") 分</span>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-icon blue">📄</div>
+            <div>
+                <div class="stat-value">@Model.Totals.Reports</div>
+                <div class="stat-label">已发布报告</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon amber">⏱</div>
+            <div>
+                <div class="stat-value">@Model.Totals.AvgTurnaround<span class="unit">分</span></div>
+                <div class="stat-label">平均出报告时长</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon purple">🚨</div>
+            <div>
+                <div class="stat-value">@Model.Totals.Overtime</div>
+                <div class="stat-label">超时报告（急诊超时 @Model.Totals.EmergencyOvertime）</div>
+            </div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-icon green">◎</div>
+            <div>
+                <div class="stat-value">@Model.Totals.PositiveRate<span class="unit">%</span></div>
+                <div class="stat-label">阳性率（@Model.Totals.Positive / @Model.Totals.Reports）</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div class="card-title">报告书写量 · 按书写医生统计</div>
+            <div class="card-hint">加权分 = 分类权重 × 急诊系数 + 会诊/双签加分 − 修改/撤回/超时扣分</div>
+        </div>
+        <div class="table-wrap">
+            <table class="grid num-grid">
+                <thead>
+                    <tr>
+                        <th rowspan="2">医生</th>
+                        <th rowspan="2" class="num">报告数</th>
+                        <th rowspan="2" class="num">急诊</th>
+                        <th colspan="6" class="group">检查分类数</th>
+                        <th colspan="5" class="group">质量与协作</th>
+                        <th colspan="2" class="group">时效</th>
+                        <th rowspan="2" class="num">加权分</th>
+                    </tr>
+                    <tr>
+                        @foreach (var c in modalityCodes)
+                        {
+                            <th class="num">@WorkloadDefaults.ModalityCodeLabel(c)</th>
+                        }
+                        <th class="num">阳性率</th>
+                        <th class="num">会诊</th>
+                        <th class="num">双签</th>
+                        <th class="num">修改</th>
+                        <th class="num">撤回</th>
+                        <th class="num">均时</th>
+                        <th class="num">超时</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (Model.Writers.Count == 0)
+                {
+                    <tr><td colspan="17"><div class="empty">该时间段没有已发布的报告。</div></td></tr>
+                }
+                @foreach (var row in Model.Writers)
+                {
+                    <tr>
+                        <td><strong>@row.Name</strong></td>
+                        <td class="num">@row.Total</td>
+                        <td class="num">@row.Emergency</td>
+                        @foreach (var c in modalityCodes)
+                        {
+                            var n = row.ByModality.TryGetValue(c, out var v) ? v : 0;
+                            <td class="num">@n</td>
+                        }
+                        <td class="num">@row.PositiveRate%</td>
+                        <td class="num">@row.Consultation</td>
+                        <td class="num">@row.DoubleSign</td>
+                        <td class="num @(row.Modify > 0 ? "neg" : "")">@row.Modify</td>
+                        <td class="num @(row.Withdraw > 0 ? "neg" : "")">@row.Withdraw</td>
+                        <td class="num">@row.AvgMinutes</td>
+                        <td class="num @(row.Overtime > 0 ? "neg" : "")">@row.Overtime</td>
+                        <td class="num score">@row.Score.ToString("0.##")</td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>合计</td>
+                        <td class="num">@Model.Totals.Reports</td>
+                        <td class="num">@Model.Totals.EmergencyReports</td>
+                        @foreach (var m in Model.Modalities)
+                        {
+                            <td class="num">@m.Count</td>
+                        }
+                        <td class="num">@Model.Totals.PositiveRate%</td>
+                        <td class="num">@Model.Totals.Consultation</td>
+                        <td class="num">@Model.Totals.DoubleSign</td>
+                        <td class="num">@Model.Totals.Modify</td>
+                        <td class="num">@Model.Totals.Withdraw</td>
+                        <td class="num">@Model.Totals.AvgTurnaround</td>
+                        <td class="num">@Model.Totals.Overtime</td>
+                        <td class="num score">@Model.Totals.WriteScore.ToString("0.##")</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div class="card-title">报告审核量 · 按审核医生统计</div>
+            <div class="card-hint">与书写量分别统计，两表分值不可相加</div>
+        </div>
+        <div class="table-wrap">
+            <table class="grid num-grid">
+                <thead>
+                    <tr>
+                        <th>审核医生</th>
+                        <th class="num">审核数</th>
+                        <th class="num">其中急诊</th>
+                        <th class="num">平均审核时长</th>
+                        <th class="num">超时</th>
+                        <th class="num">急诊超时</th>
+                        <th class="num">加权分</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (Model.Reviewers.Count == 0)
+                {
+                    <tr><td colspan="7"><div class="empty">该时间段没有审核记录。</div></td></tr>
+                }
+                @foreach (var row in Model.Reviewers)
+                {
+                    <tr>
+                        <td><strong>@row.Name</strong></td>
+                        <td class="num">@row.Total</td>
+                        <td class="num">@row.Emergency</td>
+                        <td class="num">@row.AvgMinutes 分</td>
+                        <td class="num @(row.Overtime > 0 ? "neg" : "")">@row.Overtime</td>
+                        <td class="num @(row.EmergencyOvertime > 0 ? "neg" : "")">@row.EmergencyOvertime</td>
+                        <td class="num score">@row.Score.ToString("0.##")</td>
+                    </tr>
+                }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td>合计</td>
+                        <td class="num">@Model.Totals.Reports</td>
+                        <td class="num">@Model.Totals.EmergencyReports</td>
+                        <td class="num">@Model.Totals.AvgTurnaround 分</td>
+                        <td class="num">@Model.Totals.Overtime</td>
+                        <td class="num">@Model.Totals.EmergencyOvertime</td>
+                        <td class="num score">@Model.Totals.ReviewScore.ToString("0.##")</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <div class="split">
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title">质控与协作指标</div>
+                <div class="card-hint">全院口径</div>
+            </div>
+            <div class="card-body">
+                <div class="metric-grid">
+                    <div class="metric">
+                        <div class="metric-label">报告修改次数</div>
+                        <div class="metric-value neg">@Model.Totals.Modify</div>
+                        <div class="metric-note">负向扣分项</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">撤回重发</div>
+                        <div class="metric-value neg">@Model.Totals.Withdraw</div>
+                        <div class="metric-note">负向扣分项</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">参与会诊</div>
+                        <div class="metric-value">@Model.Totals.Consultation</div>
+                        <div class="metric-note">例，正向上浮</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">双签报告</div>
+                        <div class="metric-value">@Model.Totals.DoubleSign</div>
+                        <div class="metric-note">例，正向上浮</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">补充报告</div>
+                        <div class="metric-value">@Model.Totals.Supplementary</div>
+                        <div class="metric-note">加做/补写</div>
+                    </div>
+                    <div class="metric">
+                        <div class="metric-label">延迟报告</div>
+                        <div class="metric-value">@Model.Totals.Delayed</div>
+                        <div class="metric-note">加做/补写</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (Model.ShowModality)
+        {
+            <div class="card">
+                <div class="card-head">
+                    <div class="card-title">检查分类构成</div>
+                    <div class="card-hint">括号内为折算权重</div>
+                </div>
+                <div class="card-body">
+                    @foreach (var m in Model.Modalities)
+                    {
+                        <div class="bar-row">
+                            <div class="bar-label">@m.Label <span class="muted">(×@m.Weight)</span></div>
+                            <div class="bar-track">
+                                <div class="bar-fill" style="width:@(m.Percent)%"></div>
+                            </div>
+                            <div class="bar-value">@m.Count</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+</div>

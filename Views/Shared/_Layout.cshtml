@@ -81,6 +81,17 @@
 
             @if (isAdmin)
             {
+                <div class="nav-group">统计</div>
+                <a class="@NavClass("Workload")" asp-controller="Workload" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+                    </span>
+                    工作量报表
+                </a>
+            }
+
+            @if (isAdmin)
+            {
                 <div class="nav-group">系统</div>
                 <a class="@NavClass("User")" asp-controller="User" asp-action="Index">
                     <span class="ico">

@@ -89,6 +89,15 @@
                         <textarea name="impression" rows="5" maxlength="2000" disabled="@(!canEdit)">@report?.Impression</textarea>
                     </div>
 
+                    <div class="field">
+                        <label class="check">
+                            <input type="checkbox" name="isPositive" value="true"
+                                   checked="@(report?.IsPositive == true)"
+                                   disabled="@(!canEdit)" />
+                            阳性结果（用于统计阳性率，辅助衡量工作难度）
+                        </label>
+                    </div>
+
                     @if (canEdit)
                     {
                         <div class="form-actions">
@@ -105,6 +114,19 @@
                         </div>
                     }
                 </form>
+
+                @if (report?.Status == ReportStatus.PendingReview)
+                {
+                    <form method="post" asp-action="Withdraw" class="mt-8">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="examId" value="@exam.Id" />
+                        <button type="submit" class="btn btn-danger btn-sm"
+                                onclick="return confirm('撤回后报告回到草稿状态，可在审核前修改。撤回次数会计入质控，确认撤回？')">
+                            撤回报告
+                        </button>
+                        <span class="muted small" style="margin-left:8px">已撤回 @report.WithdrawCount 次</span>
+                    </form>
+                }
             }
         </div>
     </div>

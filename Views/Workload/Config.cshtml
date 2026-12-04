@@ -1,0 +1,150 @@
+@model List<RisWebDemo.Models.WorkloadConfigItem>
+@using RisWebDemo.Models
+@{
+    ViewData["Title"] = "工作量口径配置";
+    ViewData["Subtitle"] = "实施工程师可按医院实际维护权重、系数与时限";
+    var templates = ViewBag.Templates as List<WorkloadTemplate> ?? new List<WorkloadTemplate>();
+
+    var groups = new (WorkloadGroup Group, string Title, string Hint)[]
+    {
+        (WorkloadGroup.ModalityWeight, "检查分类权重", "决定一份该类报告折算多少标准工作量，各院口径不同"),
+        (WorkloadGroup.Factor, "折算系数", "急诊报告在分类权重基础上再乘倍数，常用 1.5～2.0"),
+        (WorkloadGroup.Bonus, "正向加分", "会诊、双签等体现难度的加分项"),
+        (WorkloadGroup.Penalty, "负向扣分", "质控项，修改、撤回、超时按次扣减"),
+        (WorkloadGroup.Threshold, "时效阈值", "检查完成到报告发布的时限，超出计为超时"),
+        (WorkloadGroup.Display, "报表显示开关", "1 显示、0 隐藏，按需裁剪报表区块")
+    };
+}
+
+<div class="stack">
+
+    <div class="alert alert-success" style="background:#EFF6FF;border-color:#BFDBFE;color:#1D4ED8">
+        这些参数不写死在代码里。换一家医院、换一个季度，直接改这里的数值即可；调好的一整套口径可以存成模板反复套用。
+    </div>
+
+    <form method="post" asp-action="SaveConfig">
+        @Html.AntiForgeryToken()
+
+        @foreach (var g in groups)
+        {
+            var items = Model.Where(i => i.Group == g.Group).OrderBy(i => i.SortOrder).ToList();
+            @if (items.Count == 0) { continue; }
+
+            <div class="card mb-12">
+                <div class="card-head">
+                    <div class="card-title">@g.Title</div>
+                    <div class="card-hint">@g.Hint</div>
+                </div>
+                <div class="table-wrap">
+                    <table class="grid config-grid">
+                        <thead>
+                            <tr>
+                                <th style="width:150px">项目</th>
+                                <th>说明</th>
+                                <th class="num" style="width:110px">取值</th>
+                                <th style="width:64px">单位</th>
+                                <th style="width:60px">启用</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var item in items)
+                        {
+                            <tr>
+                                <td><strong>@item.Name</strong></td>
+                                <td class="muted small">@item.Description</td>
+                                <td class="num">
+                                    <input type="number" step="0.01" name="v_@item.Code" value="@item.Value.ToString("0.##")" class="input-sm num-input" />
+                                </td>
+                                <td class="muted small">@item.Unit</td>
+                                <td>
+                                    <input type="checkbox" name="e_@item.Code" value="true" @(item.Enabled ? "checked" : "") />
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">保存口径</button>
+            <a class="btn btn-secondary" asp-action="Index">返回报表</a>
+        </div>
+    </form>
+
+    <form method="post" asp-action="ResetDefaults" class="mt-8">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="btn btn-danger btn-sm">恢复默认口径</button>
+    </form>
+
+    <div class="split-wide mt-16">
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title">报表模板</div>
+                <div class="card-hint">套用会把模板内的数值覆盖到当前口径</div>
+            </div>
+            <div class="table-wrap">
+                <table class="grid wrap-cells">
+                    <thead>
+                        <tr>
+                            <th style="width:130px">模板名称</th>
+                            <th>说明</th>
+                            <th style="width:130px">创建时间</th>
+                            <th style="width:132px">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (templates.Count == 0)
+                    {
+                        <tr><td colspan="4"><div class="empty">还没有模板，可在右侧保存当前口径。</div></td></tr>
+                    }
+                    @foreach (var t in templates)
+                    {
+                        <tr>
+                            <td><strong>@t.Name</strong></td>
+                            <td class="muted small desc">@t.Description</td>
+                            <td class="muted small">@t.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                            <td>
+                                <div class="flex gap-8">
+                                    <form method="post" asp-action="ApplyTemplate">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@t.Id" />
+                                        <button type="submit" class="btn btn-secondary btn-sm">套用</button>
+                                    </form>
+                                    <form method="post" asp-action="DeleteTemplate">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@t.Id" />
+                                        <button type="submit" class="btn btn-danger btn-sm">删除</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <div class="card-title">保存为模板</div>
+            </div>
+            <div class="card-body">
+                <form method="post" asp-action="SaveTemplate">
+                    @Html.AntiForgeryToken()
+                    <div class="field">
+                        <label class="label">模板名称</label>
+                        <input type="text" name="name" placeholder="例如：急诊中心口径" required maxlength="48" />
+                    </div>
+                    <div class="field">
+                        <label class="label">说明</label>
+                        <textarea name="description" rows="3" placeholder="例如：急诊报告系数取 2.0，急诊时限 30 分钟"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">保存当前口径为模板</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+</div>

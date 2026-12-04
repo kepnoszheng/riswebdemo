@@ -699,6 +699,126 @@ input:disabled, textarea:disabled {
     font-size: 16px;
 }
 
+/* ---------- 工作量报表 ---------- */
+
+.filter-bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.filter-item { flex: 0 0 170px; }
+.filter-item .label { margin-bottom: 5px; }
+.filter-actions { display: flex; gap: 8px; padding-bottom: 1px; }
+
+.filter-meta {
+    flex: 1 0 100%;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    padding-top: 2px;
+}
+
+.stat-value .unit {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+    margin-left: 2px;
+}
+
+/* 数字列：等宽对齐，便于横向比较 */
+table.grid.num-grid th.num,
+table.grid.num-grid td.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+table.grid thead th.group {
+    text-align: center;
+    background: #F1F5F9;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    border-left: 1px solid var(--border);
+    letter-spacing: .4px;
+}
+
+table.grid tfoot td {
+    background: #F8FAFC;
+    font-weight: 600;
+    border-top: 1px solid var(--border);
+    border-bottom: none;
+    padding: 11px 14px;
+    white-space: nowrap;
+}
+
+table.grid td.neg { color: var(--danger); }
+table.grid td.score { font-weight: 700; color: var(--brand); }
+
+/* 指标小格 */
+.metric-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.metric {
+    background: #F8FAFC;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 14px;
+}
+
+.metric-label { font-size: 11.5px; color: var(--text-secondary); }
+.metric-value { font-size: 21px; font-weight: 700; margin: 4px 0 2px; }
+.metric-value.neg { color: var(--danger); }
+.metric-note { font-size: 10.5px; color: var(--text-muted); }
+
+/* 分类构成条 */
+.bar-row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) 42px;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 11px;
+}
+
+.bar-row:last-child { margin-bottom: 0; }
+
+.bar-label { font-size: 12px; color: var(--text-secondary); }
+
+.bar-track {
+    height: 8px;
+    background: #F1F5F9;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #60A5FA, #2563EB);
+    border-radius: 999px;
+}
+
+.bar-value {
+    font-size: 12px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+/* 配置表 */
+table.grid.config-grid td { white-space: normal; }
+
+/* 允许单元格换行的表格（长文本列） */
+table.grid.wrap-cells td { white-space: normal; }
+table.grid.wrap-cells td.desc { max-width: 420px; line-height: 1.6; }
+
+.num-input {
+    width: 100%;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 1280px) {
@@ -706,6 +826,8 @@ input:disabled, textarea:disabled {
 
     /* 窄屏隐藏次要列，避免操作列被挤出视口 */
     table.grid .col-secondary { display: none; }
+
+    .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1120px) {

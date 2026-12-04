@@ -23,6 +23,7 @@ builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<PatientService>();
 builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<WorkloadService>();
 
 // Cookie 认证：登录态放在加密 Cookie 中，服务端不保存会话
 builder.Services

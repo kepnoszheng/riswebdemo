@@ -75,6 +75,11 @@ public class ExamService
         var item = _db.ExamItems.FirstOrDefault(i => i.Id == examItemId)
             ?? throw new BusinessException("检查项目不存在。");
 
+        // 急诊判定：加急/危急优先级，或由急诊科提出申请。急诊报告参与工作量折算并用更短的时限。
+        var deptCode = departmentId is { } did
+            ? _db.Departments.Where(d => d.Id == did).Select(d => d.Code).FirstOrDefault()
+            : null;
+
         var exam = new Exam
         {
             ExamNo = NextExamNo(),
@@ -84,6 +89,7 @@ public class ExamService
             DepartmentId = departmentId,
             BodyPart = string.IsNullOrWhiteSpace(bodyPart) ? item.BodyPart : bodyPart.Trim(),
             Priority = priority,
+            IsEmergency = priority != ExamPriority.Normal || deptCode == "JZK",
             Status = ExamStatus.Registered,
             ScheduledTime = scheduledTime,
             ClinicalDiagnosis = clinicalDiagnosis?.Trim() ?? string.Empty,
@@ -133,6 +139,7 @@ public class ExamService
             throw new BusinessException($"当前状态（{exam.Status.StatusText()}）不能开始检查。");
 
         exam.Status = ExamStatus.InProgress;
+        exam.StartedAt = DateTime.Now;
         _db.SaveChanges();
 
         _audit.Log("开始检查", $"检查号 {exam.ExamNo}");
@@ -151,6 +158,7 @@ public class ExamService
             throw new BusinessException($"只有「检查中」的检查可以完成，当前状态：{exam.Status.StatusText()}。");
 
         exam.Status = ExamStatus.Completed;
+        exam.CompletedAt = DateTime.Now;
         _db.SaveChanges();
 
         _audit.Log("完成检查", $"检查号 {exam.ExamNo}");

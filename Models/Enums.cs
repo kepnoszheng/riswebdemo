@@ -58,6 +58,19 @@ public enum ExamPriority
     Critical = 2
 }
 
+/// <summary>报告类型。</summary>
+public enum ReportKind
+{
+    /// <summary>普通报告。</summary>
+    Normal = 0,
+
+    /// <summary>补充报告（原报告之外新增内容）。</summary>
+    Supplementary = 1,
+
+    /// <summary>延迟报告（超出时限后补出）。</summary>
+    Delayed = 2
+}
+
 /// <summary>枚举的中文显示与样式映射，集中一处，避免散落在视图里。</summary>
 public static class EnumDisplay
 {
@@ -125,6 +138,22 @@ public static class EnumDisplay
         ExamPriority.Normal => "tag-gray",
         ExamPriority.Urgent => "tag-amber",
         ExamPriority.Critical => "tag-red",
+        _ => "tag-gray"
+    };
+
+    public static string KindText(this ReportKind kind) => kind switch
+    {
+        ReportKind.Normal => "普通",
+        ReportKind.Supplementary => "补充",
+        ReportKind.Delayed => "延迟",
+        _ => kind.ToString()
+    };
+
+    public static string KindCss(this ReportKind kind) => kind switch
+    {
+        ReportKind.Normal => "tag-gray",
+        ReportKind.Supplementary => "tag-blue",
+        ReportKind.Delayed => "tag-amber",
         _ => "tag-gray"
     };
 }

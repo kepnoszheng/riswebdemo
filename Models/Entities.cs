@@ -155,6 +155,15 @@ public class Exam
     /// <summary>是否已推送 PACS，用于幂等控制。</summary>
     public bool PacsPushed { get; set; }
 
+    /// <summary>是否急诊检查。急诊报告按配置的折算系数加分，并适用更短的时限。</summary>
+    public bool IsEmergency { get; set; }
+
+    /// <summary>开始检查时间，用于计算检查时长。</summary>
+    public DateTime? StartedAt { get; set; }
+
+    /// <summary>检查完成时间。报告时效从这一时刻开始计时。</summary>
+    public DateTime? CompletedAt { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.Now;
 }
 
@@ -180,8 +189,29 @@ public class Report
     public DateTime? SubmittedAt { get; set; }
     public DateTime? AuditedAt { get; set; }
 
-    /// <summary>审核医生。</summary>
+    /// <summary>书写医生。工作量统计按此字段归集「报告书写量」。</summary>
+    public int? AuthorId { get; set; }
+
+    /// <summary>审核医生。工作量统计按此字段归集「报告审核量」，与书写量分开计算。</summary>
     public int? AuditorId { get; set; }
+
+    /// <summary>报告类型：普通 / 补充 / 延迟。</summary>
+    public ReportKind Kind { get; set; } = ReportKind.Normal;
+
+    /// <summary>是否阳性报告。用于计算阳性率。</summary>
+    public bool IsPositive { get; set; }
+
+    /// <summary>是否参与会诊。</summary>
+    public bool IsConsultation { get; set; }
+
+    /// <summary>是否双签报告（审核医生与书写医生共同签署）。</summary>
+    public bool IsDoubleSign { get; set; }
+
+    /// <summary>报告修改次数（审核退回后重写、发布后修订均计入），质控负向项。</summary>
+    public int ModifyCount { get; set; }
+
+    /// <summary>撤回重发次数，质控负向项。</summary>
+    public int WithdrawCount { get; set; }
 
     /// <summary>退回原因。</summary>
     [StringLength(200)]

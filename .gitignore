@@ -1,0 +1,19 @@
+## .NET 构建产物
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.suo
+.vs/
+publish/
+
+## 数据库（演示数据，不入库）
+*.db
+*.db-shm
+*.db-wal
+
+## 其他
+*.log
+.DS_Store
+Thumbs.db

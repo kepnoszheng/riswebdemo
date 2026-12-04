@@ -1,0 +1,87 @@
+@model RisWebDemo.Services.DashboardStats
+@{
+    ViewData["Title"] = "工作台";
+    ViewData["Subtitle"] = "业务概览与今日放射检查动态";
+}
+
+<div class="stat-grid">
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19a6.2 6.2 0 0 1 12.4 0"/><path d="M17 5.5a3 3 0 0 1 0 5.6M18.5 19a5.5 5.5 0 0 0-2-4.3"/></svg>
+        </div>
+        <div>
+            <div class="stat-value">@Model.PatientCount</div>
+            <div class="stat-label">患者总数</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>
+        </div>
+        <div>
+            <div class="stat-value">@Model.TodayExamCount</div>
+            <div class="stat-label">今日检查登记</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon amber">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 1.6"/></svg>
+        </div>
+        <div>
+            <div class="stat-value">@Model.PendingReviewCount</div>
+            <div class="stat-label">待审核报告</div>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.2l2.6 2.6 5-5"/></svg>
+        </div>
+        <div>
+            <div class="stat-value">@Model.TodayCompletedCount</div>
+            <div class="stat-label">今日完成检查</div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <span class="card-title">最近检查</span>
+        <span class="card-hint">按登记倒序展示最近 10 条</span>
+    </div>
+    <div class="table-wrap">
+        <table class="grid">
+            <thead>
+            <tr>
+                <th>检查号</th>
+                <th>患者</th>
+                <th>检查项目</th>
+                <th>设备</th>
+                <th>状态</th>
+                <th>优先级</th>
+                <th>预约时间</th>
+            </tr>
+            </thead>
+            <tbody>
+            @if (!Model.RecentExams.Any())
+            {
+                <tr><td colspan="7" class="empty">暂无检查记录</td></tr>
+            }
+            @foreach (var exam in Model.RecentExams)
+            {
+                <tr>
+                    <td>@exam.ExamNo</td>
+                    <td>@exam.Patient?.Name</td>
+                    <td>@exam.ExamItem?.Name</td>
+                    <td>@exam.Modality?.Name</td>
+                    <td><span class="tag @exam.Status.StatusCss()">@exam.Status.StatusText()</span></td>
+                    <td><span class="tag @exam.Priority.PriorityCss()">@exam.Priority.PriorityText()</span></td>
+                    <td>@(exam.ScheduledTime?.ToString("yyyy-MM-dd HH:mm") ?? "—")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

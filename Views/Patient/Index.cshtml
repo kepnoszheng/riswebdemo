@@ -1,0 +1,127 @@
+@model List<RisWebDemo.Models.Patient>
+@{
+    ViewData["Title"] = "患者管理";
+    ViewData["Subtitle"] = "患者建档、检索与基础信息维护";
+
+    var keyword = ViewData["Keyword"] as string;
+    var editing = ViewData["EditPatient"] as RisWebDemo.Models.Patient;
+    var isEdit = editing is not null;
+}
+
+<div class="split">
+    <div class="stack">
+        <div class="card">
+            <div class="card-body">
+                <form method="get" asp-controller="Patient" asp-action="Index" class="flex gap-8 center">
+                    <input type="text" name="keyword" value="@keyword"
+                           placeholder="按姓名 / 患者号 / 病历号 / 电话检索" style="max-width:360px" />
+                    <button type="submit" class="btn btn-primary">查询</button>
+                    <a class="btn btn-secondary" asp-action="Index">重置</a>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <span class="card-title">患者列表</span>
+                <span class="card-hint">选中一行可在右侧编辑</span>
+            </div>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead>
+                    <tr>
+                        <th>患者号</th>
+                        <th>姓名</th>
+                        <th>性别</th>
+                        <th>年龄</th>
+                        <th>电话</th>
+                        <th>病历号</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @if (Model.Count == 0)
+                    {
+                        <tr><td colspan="6" class="empty">没有匹配的患者</td></tr>
+                    }
+                    @foreach (var p in Model)
+                    {
+                        <tr class="@(editing?.Id == p.Id ? "selected" : "")">
+                            <td>
+                                <a class="row-link" asp-action="Index" asp-route-editId="@p.Id">@p.PatientNo</a>
+                            </td>
+                            <td>@p.Name</td>
+                            <td>@p.Gender</td>
+                            <td>@p.Age</td>
+                            <td>@p.Phone</td>
+                            <td>@p.MedicalRecordNo</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">@(isEdit ? "编辑患者" : "新建患者")</span>
+            @if (isEdit)
+            {
+                <a class="btn btn-ghost btn-sm" asp-action="Index">取消编辑</a>
+            }
+        </div>
+        <div class="card-body">
+            <form method="post" asp-action="@(isEdit ? "Update" : "Create")">
+                @Html.AntiForgeryToken()
+                @if (isEdit)
+                {
+                    <input type="hidden" name="Id" value="@editing!.Id" />
+                    <div class="field">
+                        <label class="label">患者号</label>
+                        <input type="text" value="@editing.PatientNo" disabled />
+                    </div>
+                }
+
+                <div class="form-row">
+                    <div class="field">
+                        <label class="label">姓名 <span style="color:var(--danger)">*</span></label>
+                        <input type="text" name="Name" value="@editing?.Name" required maxlength="32" />
+                    </div>
+                    <div class="field">
+                        <label class="label">性别 <span style="color:var(--danger)">*</span></label>
+                        <select name="Gender">
+                            <option value="男" selected="@(editing is null || editing.Gender == "男")">男</option>
+                            <option value="女" selected="@(editing?.Gender == "女")">女</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label class="label">出生日期</label>
+                        <input type="date" name="BirthDate"
+                               value="@((editing?.BirthDate ?? new DateTime(1990, 1, 1)).ToString("yyyy-MM-dd"))" />
+                    </div>
+                    <div class="field">
+                        <label class="label">电话</label>
+                        <input type="text" name="Phone" value="@editing?.Phone" maxlength="20" />
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label class="label">身份证号</label>
+                    <input type="text" name="IdCard" value="@editing?.IdCard" maxlength="24" />
+                </div>
+
+                <div class="field">
+                    <label class="label">病历号</label>
+                    <input type="text" name="MedicalRecordNo" value="@editing?.MedicalRecordNo" maxlength="24" />
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">
+                    @(isEdit ? "保存修改" : "建档")
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

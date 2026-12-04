@@ -1,0 +1,13 @@
+@{
+    ViewData["Title"] = "系统异常";
+    ViewData["Subtitle"] = "请求处理过程中发生未预期的错误";
+}
+
+<div class="card">
+    <div class="card-body" style="text-align:center;padding:56px 24px">
+        <div style="font-size:40px;color:var(--border-strong);margin-bottom:12px">500</div>
+        <div style="font-size:15px;font-weight:600;margin-bottom:8px">系统处理请求时出现异常</div>
+        <p class="muted small">错误详情已写入服务端日志，未向页面暴露堆栈信息。</p>
+        <a class="btn btn-primary" asp-controller="Home" asp-action="Index" style="margin-top:12px">返回工作台</a>
+    </div>
+</div>

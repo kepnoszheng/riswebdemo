@@ -1,0 +1,140 @@
+@using RisWebDemo.Models
+@model List<Exam>
+@inject RisWebDemo.Services.ICurrentUser CurrentUser
+@{
+    ViewData["Title"] = "检查工作台";
+    ViewData["Subtitle"] = "检查预约与技师检查状态流转";
+
+    var status = ViewData["Status"] as ExamStatus?;
+    var modalityId = ViewData["ModalityId"] as int?;
+    var keyword = ViewData["Keyword"] as string;
+    var modalities = ViewData["Modalities"] as List<Modality> ?? new();
+
+    var isRegistrar = CurrentUser.IsInRole(UserRole.Admin, UserRole.Registrar);
+    var isTech = CurrentUser.IsInRole(UserRole.Admin, UserRole.Technician);
+    var registered = ViewData["Registered"] as List<Exam> ?? new();
+}
+
+<div class="stack">
+    <div class="card">
+        <div class="card-body">
+            <form method="get" asp-controller="Worklist" asp-action="Index" class="flex gap-8 center" style="flex-wrap:wrap">
+                <select name="status" style="max-width:150px">
+                    <option value="">全部状态</option>
+                    @foreach (ExamStatus s in Enum.GetValues<ExamStatus>())
+                    {
+                        <option value="@((int)s)" selected="@(status == s)">@s.StatusText()</option>
+                    }
+                </select>
+
+                <select name="modalityId" style="max-width:130px">
+                    <option value="">全部设备</option>
+                    @foreach (var m in modalities)
+                    {
+                        <option value="@m.Id" selected="@(modalityId == m.Id)">@m.Name</option>
+                    }
+                </select>
+
+                <input type="text" name="keyword" value="@keyword" placeholder="检查号 / 患者 / 项目"
+                       style="max-width:280px" />
+                <button type="submit" class="btn btn-primary">查询</button>
+                <a class="btn btn-secondary" asp-action="Index">重置</a>
+            </form>
+        </div>
+    </div>
+
+    @if (isRegistrar)
+    {
+        <div class="card">
+            <div class="card-head">
+                <span class="card-title">预约排程</span>
+                <span class="card-hint">已登记的检查可安排检查时间</span>
+            </div>
+            <div class="card-body">
+                @if (registered.Count == 0)
+                {
+                    <div class="small muted">当前没有待预约的检查。</div>
+                }
+                else
+                {
+                    <form method="post" asp-action="Schedule" class="flex gap-8 center" style="flex-wrap:wrap">
+                        @Html.AntiForgeryToken()
+                        <select name="examId" required style="flex:0 1 320px">
+                            @foreach (var r in registered)
+                            {
+                                <option value="@r.Id">@r.ExamNo · @r.Patient?.Name · @r.ExamItem?.Name</option>
+                            }
+                        </select>
+                        <input type="datetime-local" name="scheduledTime" required style="flex:0 0 205px" />
+                        <button type="submit" class="btn btn-primary" style="flex:0 0 auto">确认预约</button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">检查列表</span>
+            <span class="card-hint">按角色开放预约 / 开始 / 完成操作</span>
+        </div>
+        <div class="table-wrap">
+            <table class="grid">
+                <thead>
+                <tr>
+                    <th>检查号</th>
+                    <th>患者</th>
+                    <th>项目</th>
+                    <th>设备</th>
+                    <th class="col-secondary">部位</th>
+                    <th class="col-secondary">申请科室</th>
+                    <th>状态</th>
+                    <th class="col-secondary">优先级</th>
+                    <th>预约时间</th>
+                    <th style="text-align:right">操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="10" class="empty">没有符合条件的检查</td></tr>
+                }
+                @foreach (var exam in Model)
+                {
+                    <tr>
+                        <td>@exam.ExamNo</td>
+                        <td>@exam.Patient?.Name</td>
+                        <td>@exam.ExamItem?.Name</td>
+                        <td>@exam.Modality?.Name</td>
+                        <td class="col-secondary">@exam.BodyPart</td>
+                        <td class="col-secondary">@exam.Department?.Name</td>
+                        <td><span class="tag @exam.Status.StatusCss()">@exam.Status.StatusText()</span></td>
+                        <td class="col-secondary"><span class="tag @exam.Priority.PriorityCss()">@exam.Priority.PriorityText()</span></td>
+                        <td>@(exam.ScheduledTime?.ToString("MM-dd HH:mm") ?? "—")</td>
+                        <td class="text-right">
+                            <div class="flex gap-8" style="justify-content:flex-end">
+                                @if (isTech && exam.Status is ExamStatus.Registered or ExamStatus.Scheduled)
+                                {
+                                    <form method="post" asp-action="Start">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="examId" value="@exam.Id" />
+                                        <button type="submit" class="btn btn-primary btn-sm">开始检查</button>
+                                    </form>
+                                }
+                                @if (isTech && exam.Status == ExamStatus.InProgress)
+                                {
+                                    <form method="post" asp-action="Complete">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="examId" value="@exam.Id" />
+                                        <button type="submit" class="btn btn-primary btn-sm">完成检查</button>
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

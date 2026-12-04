@@ -1,0 +1,111 @@
+@using RisWebDemo.Models
+@model List<Exam>
+@{
+    ViewData["Title"] = "报告编写";
+    ViewData["Subtitle"] = "书写影像所见与诊断意见";
+
+    var examId = ViewData["ExamId"] as int?;
+    var exam = ViewData["Exam"] as Exam;
+    var report = ViewData["Report"] as Report;
+
+    var canEdit = report is null || report.Status is ReportStatus.Draft or ReportStatus.Rejected;
+}
+
+<div class="split-wide">
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">待书写报告</span>
+            <span class="card-hint">仅展示检查已完成或报告被退回的记录</span>
+        </div>
+        <div class="table-wrap">
+            <table class="grid">
+                <thead>
+                <tr>
+                    <th>检查号</th>
+                    <th>患者</th>
+                    <th>项目</th>
+                    <th>设备</th>
+                    <th>状态</th>
+                </tr>
+                </thead>
+                <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="5" class="empty">暂无待书写报告</td></tr>
+                }
+                @foreach (var e in Model)
+                {
+                    <tr class="@(examId == e.Id ? "selected" : "")">
+                        <td><a class="row-link" asp-action="Index" asp-route-examId="@e.Id">@e.ExamNo</a></td>
+                        <td>@e.Patient?.Name</td>
+                        <td>@e.ExamItem?.Name</td>
+                        <td>@e.Modality?.Name</td>
+                        <td><span class="tag @e.Status.StatusCss()">@e.Status.StatusText()</span></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">报告编辑</span>
+            @if (report is not null)
+            {
+                <span class="tag @report.Status.ReportStatusCss()">@report.Status.ReportStatusText()</span>
+            }
+        </div>
+        <div class="card-body">
+            @if (exam is null)
+            {
+                <div class="empty">请先在左侧选择一条检查</div>
+            }
+            else
+            {
+                <dl class="kv">
+                    <dt>检查号</dt><dd>@exam.ExamNo</dd>
+                    <dt>患者</dt><dd>@exam.Patient?.Name · @exam.Patient?.Gender · @exam.Patient?.Age 岁</dd>
+                    <dt>检查项目</dt><dd>@exam.ExamItem?.Name（@exam.BodyPart）</dd>
+                    <dt>临床诊断</dt><dd>@(string.IsNullOrEmpty(exam.ClinicalDiagnosis) ? "—" : exam.ClinicalDiagnosis)</dd>
+                </dl>
+
+                @if (report?.Status == ReportStatus.Rejected && !string.IsNullOrEmpty(report.RejectReason))
+                {
+                    <div class="alert alert-error">退回原因：@report.RejectReason</div>
+                }
+
+                <form method="post" asp-action="SaveDraft" id="reportForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="examId" value="@exam.Id" />
+
+                    <div class="field">
+                        <label class="label">影像所见</label>
+                        <textarea name="findings" rows="6" maxlength="2000" disabled="@(!canEdit)">@report?.Findings</textarea>
+                    </div>
+
+                    <div class="field">
+                        <label class="label">诊断意见</label>
+                        <textarea name="impression" rows="5" maxlength="2000" disabled="@(!canEdit)">@report?.Impression</textarea>
+                    </div>
+
+                    @if (canEdit)
+                    {
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-secondary">保存草稿</button>
+                            <button type="submit" class="btn btn-primary"
+                                    formaction="@Url.Action("Submit")"
+                                    onclick="return confirm('提交后将进入审核流程，确认提交？')">提交审核</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-error" style="margin-top:14px;margin-bottom:0">
+                            报告当前状态为「@report?.Status.ReportStatusText()」，不可修改。
+                        </div>
+                    }
+                </form>
+            }
+        </div>
+    </div>
+</div>

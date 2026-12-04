@@ -1,0 +1,101 @@
+@using RisWebDemo.Models
+@model List<Report>
+@{
+    ViewData["Title"] = "报告审核";
+    ViewData["Subtitle"] = "审核诊断报告，通过或退回修改";
+
+    var reportId = ViewData["ReportId"] as int?;
+    var report = ViewData["Report"] as Report;
+}
+
+<div class="split-wide">
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">待审核报告</span>
+            <span class="card-hint">按提交时间升序，优先处理较早报告</span>
+        </div>
+        <div class="table-wrap">
+            <table class="grid">
+                <thead>
+                <tr>
+                    <th>检查号</th>
+                    <th>患者</th>
+                    <th>项目</th>
+                    <th>设备</th>
+                    <th>提交时间</th>
+                </tr>
+                </thead>
+                <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="5" class="empty">当前没有待审核报告</td></tr>
+                }
+                @foreach (var r in Model)
+                {
+                    <tr class="@(reportId == r.Id ? "selected" : "")">
+                        <td><a class="row-link" asp-action="Index" asp-route-reportId="@r.Id">@r.Exam?.ExamNo</a></td>
+                        <td>@r.Exam?.Patient?.Name</td>
+                        <td>@r.Exam?.ExamItem?.Name</td>
+                        <td>@r.Exam?.Modality?.Name</td>
+                        <td>@(r.SubmittedAt?.ToString("MM-dd HH:mm") ?? "—")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">报告审核</span>
+            @if (report is not null)
+            {
+                <span class="tag @report.Status.ReportStatusCss()">@report.Status.ReportStatusText()</span>
+            }
+        </div>
+        <div class="card-body">
+            @if (report is null)
+            {
+                <div class="empty">请先在左侧选择一份报告</div>
+            }
+            else
+            {
+                <dl class="kv">
+                    <dt>检查号</dt><dd>@report.Exam?.ExamNo</dd>
+                    <dt>患者</dt>
+                    <dd>@report.Exam?.Patient?.Name · @report.Exam?.Patient?.Gender · @report.Exam?.Patient?.Age 岁</dd>
+                    <dt>检查项目</dt><dd>@report.Exam?.ExamItem?.Name</dd>
+                    <dt>临床诊断</dt>
+                    <dd>@(string.IsNullOrEmpty(report.Exam?.ClinicalDiagnosis) ? "—" : report.Exam?.ClinicalDiagnosis)</dd>
+                </dl>
+
+                <div class="field">
+                    <label class="label">影像所见</label>
+                    <textarea rows="5" disabled>@report.Findings</textarea>
+                </div>
+
+                <div class="field">
+                    <label class="label">诊断意见</label>
+                    <textarea rows="4" disabled>@report.Impression</textarea>
+                </div>
+
+                <form method="post" asp-action="Reject" class="field">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="reportId" value="@report.Id" />
+                    <label class="label">退回原因（退回时必填）</label>
+                    <textarea name="reason" rows="2" maxlength="200" placeholder="例如：诊断意见与影像所见不一致"></textarea>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-primary"
+                                onclick="document.getElementById('approveForm').submit()">审核通过</button>
+                        <button type="submit" class="btn btn-danger">退回修改</button>
+                    </div>
+                </form>
+
+                <form id="approveForm" method="post" asp-action="Approve" style="display:none">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="reportId" value="@report.Id" />
+                </form>
+            }
+        </div>
+    </div>
+</div>

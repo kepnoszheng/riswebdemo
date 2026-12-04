@@ -1,0 +1,139 @@
+@using RisWebDemo.Models
+@inject RisWebDemo.Services.ICurrentUser CurrentUser
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    string NavClass(string name) =>
+        string.Equals(controller, name, StringComparison.OrdinalIgnoreCase) ? "nav-item active" : "nav-item";
+
+    var canRegister = CurrentUser.IsInRole(UserRole.Admin, UserRole.Registrar);
+    var canWrite = CurrentUser.IsInRole(UserRole.Admin, UserRole.Doctor);
+    var canAudit = CurrentUser.IsInRole(UserRole.Admin, UserRole.Auditor);
+    var isAdmin = CurrentUser.IsInRole(UserRole.Admin);
+}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] · RIS 放射信息系统</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-logo">R</div>
+            <div class="brand-text">
+                <strong>RIS 放射信息系统</strong>
+                <span>RADIOLOGY INFORMATION SYSTEM</span>
+            </div>
+        </div>
+
+        <nav class="nav">
+            <div class="nav-group">业务</div>
+            <a class="@NavClass("Home")" asp-controller="Home" asp-action="Index">
+                <span class="ico">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                </span>
+                工作台
+            </a>
+            @if (canRegister)
+            {
+                <a class="@NavClass("Patient")" asp-controller="Patient" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 20v-1.5a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4V20"/><circle cx="9.5" cy="7.5" r="3.5"/><path d="M20 8v6M17 11h6"/></svg>
+                    </span>
+                    患者管理
+                </a>
+                <a class="@NavClass("ExamRegister")" asp-controller="ExamRegister" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path d="M12 9v6M9 12h6"/></svg>
+                    </span>
+                    检查登记
+                </a>
+            }
+            <a class="@NavClass("Worklist")" asp-controller="Worklist" asp-action="Index">
+                <span class="ico">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+                </span>
+                检查工作台
+            </a>
+
+            <div class="nav-group">诊断</div>
+            @if (canWrite)
+            {
+                <a class="@NavClass("Report")" asp-controller="Report" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15.5 3.5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 3.5V8h5M8.5 13h7M8.5 17h4"/></svg>
+                    </span>
+                    报告编写
+                </a>
+            }
+            @if (canAudit)
+            {
+                <a class="@NavClass("ReportApprove")" asp-controller="ReportApprove" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11.5V19a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/><path d="M8 12.5l3 3 8-8"/></svg>
+                    </span>
+                    报告审核
+                </a>
+            }
+
+            @if (isAdmin)
+            {
+                <div class="nav-group">系统</div>
+                <a class="@NavClass("User")" asp-controller="User" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+                    </span>
+                    用户管理
+                </a>
+                <a class="@NavClass("Audit")" asp-controller="Audit" asp-action="Index">
+                    <span class="ico">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3.5h9a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V9z"/><path d="M8.5 12h7M8.5 16h5"/></svg>
+                    </span>
+                    审计日志
+                </a>
+            }
+        </nav>
+
+        <div class="sidebar-foot">v1.0 · Demo · 非临床使用</div>
+    </aside>
+
+    <div class="main">
+        <header class="topbar">
+            <div>
+                <div class="topbar-title">@ViewData["Title"]</div>
+                <div class="topbar-sub">@ViewData["Subtitle"]</div>
+            </div>
+            <div class="topbar-user">
+                <div class="avatar">@CurrentUser.Initial</div>
+                <div class="user-meta">
+                    <strong>@CurrentUser.DisplayName</strong>
+                    <span>@(CurrentUser.Role?.RoleText())</span>
+                </div>
+                <form method="post" asp-controller="Account" asp-action="Logout" style="margin-left:8px">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-ghost btn-sm">退出登录</button>
+                </form>
+            </div>
+        </header>
+
+        <main class="content">
+            @if (TempData["Success"] is string ok)
+            {
+                <div class="alert alert-success">@ok</div>
+            }
+            @if (TempData["Error"] is string err)
+            {
+                <div class="alert alert-error">@err</div>
+            }
+            @RenderBody()
+        </main>
+    </div>
+</div>
+
+<script src="~/js/site.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

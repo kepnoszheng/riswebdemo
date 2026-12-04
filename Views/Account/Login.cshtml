@@ -1,0 +1,60 @@
+@{
+    Layout = null;
+    var error = ViewData["Error"] as string;
+    var username = ViewData["Username"] as string ?? string.Empty;
+    var returnUrl = ViewData["ReturnUrl"] as string;
+}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>登录 · RIS 放射信息系统</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-brand">
+            <div class="login-logo">R</div>
+            <h1>RIS 放射信息系统</h1>
+            <p>RADIOLOGY INFORMATION SYSTEM</p>
+            <ul>
+                <li>检查登记 · 分诊排程 · 报告审核</li>
+                <li>贴合放射科真实业务流程</li>
+                <li>状态流转与角色权限在服务层收口</li>
+            </ul>
+        </div>
+
+        <div class="login-form">
+            <h2>欢迎登录</h2>
+            <p class="sub">请输入账号信息以进入系统</p>
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="alert alert-error">@error</div>
+            }
+
+            <form method="post" asp-controller="Account" asp-action="Login">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+                <div class="field">
+                    <label class="label" for="username">用户名</label>
+                    <input id="username" type="text" name="username" value="@username"
+                           autofocus autocomplete="username" placeholder="请输入用户名" />
+                </div>
+
+                <div class="field">
+                    <label class="label" for="password">密码</label>
+                    <input id="password" type="password" name="password"
+                           autocomplete="current-password" placeholder="请输入密码" />
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">登 录</button>
+            </form>
+        </div>
+    </div>
+</div>
+</body>
+</html>

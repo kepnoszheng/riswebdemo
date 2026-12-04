@@ -1,0 +1,119 @@
+@using RisWebDemo.Models
+@model List<User>
+@{
+    ViewData["Title"] = "用户管理";
+    ViewData["Subtitle"] = "账号、角色与启用状态管理";
+
+    var userId = ViewData["UserId"] as int?;
+    var selected = ViewData["Selected"] as User;
+}
+
+<div class="split">
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">系统用户</span>
+            <span class="card-hint">选中用户后可重置密码或启用/停用</span>
+        </div>
+        <div class="table-wrap">
+            <table class="grid">
+                <thead>
+                <tr>
+                    <th>用户名</th>
+                    <th>姓名</th>
+                    <th>角色</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var u in Model)
+                {
+                    <tr class="@(userId == u.Id ? "selected" : "")">
+                        <td><a class="row-link" asp-action="Index" asp-route-userId="@u.Id">@u.Username</a></td>
+                        <td>@u.DisplayName</td>
+                        <td>@u.Role.RoleText()</td>
+                        <td>
+                            <span class="tag @(u.IsActive ? "tag-green" : "tag-gray")">
+                                @(u.IsActive ? "启用" : "停用")
+                            </span>
+                        </td>
+                        <td>@u.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="stack">
+        <div class="card">
+            <div class="card-head">
+                <span class="card-title">新增用户</span>
+            </div>
+            <div class="card-body">
+                <form method="post" asp-action="Create">
+                    @Html.AntiForgeryToken()
+                    <div class="field">
+                        <label class="label">用户名 <span style="color:var(--danger)">*</span></label>
+                        <input type="text" name="username" required maxlength="32" placeholder="登录账号，英文或数字" />
+                    </div>
+                    <div class="field">
+                        <label class="label">姓名</label>
+                        <input type="text" name="displayName" maxlength="32" placeholder="显示名称" />
+                    </div>
+                    <div class="field">
+                        <label class="label">角色</label>
+                        <select name="role">
+                            <option value="0">管理员</option>
+                            <option value="1" selected>登记员</option>
+                            <option value="2">技师</option>
+                            <option value="3">诊断医生</option>
+                            <option value="4">审核医生</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="label">初始密码 <span style="color:var(--danger)">*</span></label>
+                        <input type="password" name="password" required minlength="6" placeholder="至少 6 位" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block">新增用户</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <span class="card-title">选中用户操作</span>
+            </div>
+            <div class="card-body">
+                @if (selected is null)
+                {
+                    <div class="empty" style="padding:20px 8px">请先在左侧选择用户</div>
+                }
+                else
+                {
+                    <div class="alert" style="background:#F8FAFC;border-color:var(--border);color:var(--text-secondary);margin-bottom:14px">
+                        @selected.DisplayName（@selected.Username）· @selected.Role.RoleText()
+                    </div>
+
+                    <form method="post" asp-action="ResetPassword">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="userId" value="@selected.Id" />
+                        <div class="field">
+                            <label class="label">重置密码</label>
+                            <input type="password" name="newPassword" minlength="6" placeholder="至少 6 位" required />
+                        </div>
+                        <button type="submit" class="btn btn-secondary btn-block">重置密码</button>
+                    </form>
+
+                    <form method="post" asp-action="ToggleActive" class="mt-8">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="userId" value="@selected.Id" />
+                        <button type="submit" class="btn @(selected.IsActive ? "btn-danger" : "btn-secondary") btn-block">
+                            @(selected.IsActive ? "停用该账号" : "启用该账号")
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    </div>
+</div>

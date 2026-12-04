@@ -1,0 +1,157 @@
+@using RisWebDemo.Models
+@model List<Patient>
+@{
+    ViewData["Title"] = "检查登记";
+    ViewData["Subtitle"] = "选择患者并开具放射检查申请";
+
+    var keyword = ViewData["Keyword"] as string;
+    var selectedId = ViewData["SelectedPatientId"] as int?;
+    var modalities = ViewData["Modalities"] as List<Modality> ?? new();
+    var departments = ViewData["Departments"] as List<Department> ?? new();
+    var items = ViewData["ExamItems"] as List<ExamItem> ?? new();
+    var selectedPatient = selectedId is { } id ? Model.FirstOrDefault(p => p.Id == id) : null;
+}
+
+<div class="split-wide">
+    <div class="stack">
+        <div class="card">
+            <div class="card-body">
+                <form method="get" asp-controller="ExamRegister" asp-action="Index" class="flex gap-8 center">
+                    <input type="text" name="keyword" value="@keyword"
+                           placeholder="按姓名 / 患者号 / 病历号检索患者" style="max-width:360px" />
+                    <button type="submit" class="btn btn-primary">查询患者</button>
+                    <a class="btn btn-secondary" asp-action="Index">重置</a>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-head">
+                <span class="card-title">选择患者</span>
+                <span class="card-hint">检索后选中一行，再在右侧填写申请</span>
+            </div>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead>
+                    <tr>
+                        <th>患者号</th>
+                        <th>姓名</th>
+                        <th>性别</th>
+                        <th>年龄</th>
+                        <th>电话</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @if (Model.Count == 0)
+                    {
+                        <tr><td colspan="5" class="empty">没有匹配的患者</td></tr>
+                    }
+                    @foreach (var p in Model)
+                    {
+                        <tr class="@(selectedId == p.Id ? "selected" : "")">
+                            <td>
+                                <a class="row-link" asp-action="Index" asp-route-patientId="@p.Id" asp-route-keyword="@keyword">@p.PatientNo</a>
+                            </td>
+                            <td>@p.Name</td>
+                            <td>@p.Gender</td>
+                            <td>@p.Age</td>
+                            <td>@p.Phone</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <span class="card-title">检查申请</span>
+            @if (selectedPatient is not null)
+            {
+                <span class="tag tag-blue">@selectedPatient.Name · @selectedPatient.Gender · @selectedPatient.Age 岁</span>
+            }
+        </div>
+        <div class="card-body">
+            @if (selectedPatient is null)
+            {
+                <div class="empty">请先在左侧选择一位患者</div>
+            }
+            else
+            {
+                <form method="post" asp-action="Register">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="patientId" value="@selectedPatient.Id" />
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label class="label">检查项目 <span style="color:var(--danger)">*</span></label>
+                            <select name="examItemId" required>
+                                <option value="">请选择</option>
+                                @foreach (var item in items)
+                                {
+                                    <option value="@item.Id" data-modality="@item.ModalityId">@item.Name</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="label">设备</label>
+                            <select name="modalityId">
+                                <option value="">按项目默认</option>
+                                @foreach (var m in modalities)
+                                {
+                                    <option value="@m.Id">@m.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label class="label">检查部位</label>
+                            <input type="text" name="bodyPart" maxlength="32" placeholder="留空则取项目默认部位" />
+                        </div>
+                        <div class="field">
+                            <label class="label">申请科室</label>
+                            <select name="departmentId">
+                                <option value="">请选择</option>
+                                @foreach (var d in departments)
+                                {
+                                    <option value="@d.Id">@d.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="field">
+                            <label class="label">优先级</label>
+                            <select name="priority">
+                                <option value="0">普通</option>
+                                <option value="1">加急</option>
+                                <option value="2">危急</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label class="label">预约时间</label>
+                            <input type="datetime-local" name="scheduledTime" />
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label class="label">申请医生</label>
+                        <input type="text" name="requestDoctor" maxlength="32" placeholder="例如：门诊 王医生" />
+                    </div>
+
+                    <div class="field">
+                        <label class="label">临床诊断 / 申请目的</label>
+                        <textarea name="clinicalDiagnosis" rows="2" maxlength="200"
+                                  placeholder="例如：咳嗽两周，排除肺部感染"></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block">登记检查</button>
+                </form>
+            }
+        </div>
+    </div>
+</div>

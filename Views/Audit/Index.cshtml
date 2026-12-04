@@ -1,0 +1,40 @@
+@using RisWebDemo.Models
+@model List<AuditLog>
+@{
+    ViewData["Title"] = "审计日志";
+    ViewData["Subtitle"] = "关键操作留痕，可追溯到人";
+}
+
+<div class="card">
+    <div class="card-head">
+        <span class="card-title">最近操作</span>
+        <span class="card-hint">展示最近 200 条</span>
+    </div>
+    <div class="table-wrap">
+        <table class="grid">
+            <thead>
+            <tr>
+                <th style="width:150px">时间</th>
+                <th style="width:110px">操作人</th>
+                <th style="width:130px">动作</th>
+                <th>明细</th>
+            </tr>
+            </thead>
+            <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="4" class="empty">暂无审计记录</td></tr>
+            }
+            @foreach (var log in Model)
+            {
+                <tr>
+                    <td>@log.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@log.UserName</td>
+                    <td><span class="tag tag-blue">@log.Action</span></td>
+                    <td style="white-space:normal">@log.Detail</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

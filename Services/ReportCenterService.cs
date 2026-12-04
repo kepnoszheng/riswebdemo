@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using RisWebDemo.Data;
 using RisWebDemo.Models;
@@ -15,6 +16,9 @@ public class ReportCenterService
     private readonly AppDbContext _db;
     private readonly IConfiguration _cfg;
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+
+    /// <summary>单次查询最多返回的行数，防止误写的笛卡尔积把服务拖死。</summary>
+    public const int MaxRows = 5000;
 
     public ReportCenterService(AppDbContext db, IConfiguration cfg)
     {
@@ -202,8 +206,144 @@ public class ReportCenterService
             throw new BusinessException($"SQL 执行失败：{ex.Message}");
         }
 
-        if (result.Rows.Count >= 5000) result.Truncated = true;
+        if (result.Rows.Count >= MaxRows) result.Truncated = true;
         return result;
+    }
+
+    // ---------------- SQL 模式（实施手写 SQL） ----------------
+
+    /// <summary>统一入口：按报表定义方式分派。</summary>
+    public ReportResult ExecuteDefinition(ReportDefinition def, IDictionary<string, string?> raw)
+        => def.Mode == ReportMode.Sql
+            ? ExecuteSql(def.SqlText, raw, ParseParams(def.ParamJson))
+            : Execute(Parse(def.DefinitionJson), raw);
+
+    /// <summary>
+    /// 语句白名单校验。这是 SQL 模式唯一真正的风险点，必须每次执行都过一遍：
+    /// 先去注释和字符串字面量，再要求单条 SELECT/WITH，最后拦黑名单关键字。
+    /// </summary>
+    public void ValidateSql(string? sql)
+    {
+        if (string.IsNullOrWhiteSpace(sql)) throw new BusinessException("SQL 不能为空");
+
+        var s = Regex.Replace(sql, @"/\*[\s\S]*?\*/", " ");
+        s = Regex.Replace(s, @"--[^\n]*", " ");
+        s = Regex.Replace(s, @"'([^']|'')*'", "''");
+
+        var body = s.Trim();
+        if (body.EndsWith(';')) body = body[..^1].TrimEnd();
+        if (body.Contains(';'))
+            throw new BusinessException("只允许单条 SQL，不能用分号串联多条语句");
+
+        if (!Regex.IsMatch(body, @"^(select|with)\b", RegexOptions.IgnoreCase))
+            throw new BusinessException("只允许 SELECT / WITH 查询语句");
+
+        var black = new[]
+        {
+            "insert", "update", "delete", "drop", "alter", "create", "truncate",
+            "grant", "revoke", "exec", "execute", "attach", "detach", "pragma",
+            "vacuum", "reindex", "begin", "commit", "rollback", "into"
+        };
+        foreach (var kw in black)
+        {
+            if (Regex.IsMatch(body, $@"\b{kw}\b", RegexOptions.IgnoreCase))
+                throw new BusinessException($"SQL 中出现不允许的关键字：{kw.ToUpperInvariant()}");
+        }
+    }
+
+    /// <summary>从 SQL 里抽出 @参数名，保持出现顺序去重。</summary>
+    public List<string> ExtractParamNames(string? sql)
+    {
+        var list = new List<string>();
+        if (string.IsNullOrWhiteSpace(sql)) return list;
+        foreach (Match m in Regex.Matches(sql, @"@([A-Za-z_][A-Za-z0-9_]*)"))
+        {
+            var name = m.Groups[1].Value;
+            if (!list.Contains(name, StringComparer.OrdinalIgnoreCase)) list.Add(name);
+        }
+        return list;
+    }
+
+    public List<ReportParam> ParseParams(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new List<ReportParam>();
+        try { return JsonSerializer.Deserialize<List<ReportParam>>(json, JsonOpts) ?? new(); }
+        catch { return new List<ReportParam>(); }
+    }
+
+    public string SerializeParams(List<ReportParam> ps) => JsonSerializer.Serialize(ps, JsonOpts);
+
+    public ReportResult ExecuteSql(string sql, IDictionary<string, string?> raw, List<ReportParam> defs)
+    {
+        ValidateSql(sql);
+
+        var names = ExtractParamNames(sql);
+        var byName = defs.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        var result = new ReportResult { Sql = sql };
+
+        var values = new List<(string Name, object? Value)>();
+        foreach (var name in names)
+        {
+            var v = raw.TryGetValue(name, out var x) ? x : null;
+            var def = byName.GetValueOrDefault(name);
+
+            if (string.IsNullOrWhiteSpace(v)) v = ResolveDefault(def?.Default);
+
+            object? val = string.IsNullOrWhiteSpace(v) ? DBNull.Value : v;
+            if (def != null && def.Type == "date" && val is string ds && DateTime.TryParse(ds, out var dt))
+                val = dt.ToString("yyyy-MM-dd");
+
+            values.Add(("@" + name, val));
+            result.Parameters[name] = v ?? "";
+        }
+
+        var connStr = _cfg.GetConnectionString("ReportReadOnly");
+        if (string.IsNullOrWhiteSpace(connStr))
+            connStr = (_cfg.GetConnectionString("Default") ?? "Data Source=ris.db") + ";Mode=ReadOnly";
+
+        try
+        {
+            using var conn = new SqliteConnection(connStr);
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.CommandTimeout = 15;
+            foreach (var (name, value) in values)
+                cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+
+            using var reader = cmd.ExecuteReader();
+            for (int i = 0; i < reader.FieldCount; i++) result.Columns.Add(reader.GetName(i));
+
+            while (reader.Read())
+            {
+                if (result.Rows.Count >= MaxRows) { result.Truncated = true; break; }
+                var row = new object?[reader.FieldCount];
+                for (int i = 0; i < row.Length; i++)
+                {
+                    if (reader.IsDBNull(i)) { row[i] = null; continue; }
+                    var val = reader.GetValue(i);
+                    row[i] = val is double dbl ? Math.Round(dbl, 1) : val;
+                }
+                result.Rows.Add(row);
+            }
+        }
+        catch (SqliteException ex)
+        {
+            throw new BusinessException($"SQL 执行失败：{ex.Message}");
+        }
+
+        return result;
+    }
+
+    /// <summary>默认值支持 today / -30 / 2026-01-01 三种写法。</summary>
+    public static string? ResolveDefault(string? def)
+    {
+        if (string.IsNullOrWhiteSpace(def)) return null;
+        var d = def.Trim();
+        if (d.Equals("today", StringComparison.OrdinalIgnoreCase)) return DateTime.Today.ToString("yyyy-MM-dd");
+        if (Regex.IsMatch(d, @"^-\d+$"))
+            return DateTime.Today.AddDays(int.Parse(d)).ToString("yyyy-MM-dd");
+        return d;
     }
 
     // ---------------- 导出 ----------------

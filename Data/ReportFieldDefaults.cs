@@ -97,6 +97,32 @@ LEFT JOIN Users ur ON ur.Id = r.AuditorId"
                 IsPublished = true,
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new ReportDefinition
+            {
+                Code = "doctor-workload-sql",
+                Name = "医生工作量（SQL 版）",
+                Category = "工作量",
+                Description = "同样一张表，但由实施直接写 SQL 实现，演示 SQL 模式。",
+                Mode = ReportMode.Sql,
+                SqlText = """
+                    -- 医生工作量：报告数 / 阳性数 / 平均出报告时长
+                    SELECT ua.DisplayName                              AS 报告医生,
+                           COUNT(*)                                    AS 报告数,
+                           SUM(r.IsPositive)                           AS 阳性数,
+                           ROUND(AVG((julianday(r.AuditedAt) - julianday(e.CompletedAt)) * 1440), 1) AS 平均出报告时长_分
+                    FROM Reports r
+                    JOIN Exams e       ON e.Id  = r.ExamId
+                    LEFT JOIN Users ua ON ua.Id = r.AuthorId
+                    WHERE r.Status = 2
+                      AND date(r.AuditedAt) BETWEEN @from AND @to
+                    GROUP BY ua.DisplayName
+                    ORDER BY 报告数 DESC
+                    """,
+                ParamJson = """[{"name":"from","label":"开始日期","type":"date","default":"-30"},{"name":"to","label":"结束日期","type":"date","default":"today"}]""",
+                IsPublished = true,
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
     }

@@ -9,14 +9,30 @@ namespace RisWebDemo.Controllers;
 
 /// <summary>
 /// 动态报表中心。
-/// 目录与运行对所有登录用户开放（医生自助看数），
-/// 设计器所有人可用来做临时查询，但保存/发布/删除只有管理员（实施工程师）能做。
+/// 两条路：勾选式（Structured，服务端拼 SQL）与 SQL 模式（实施自己写 SQL）。
+/// 目录与运行对所有登录用户开放；新建/保存/发布/删除仅管理员（实施工程师）。
 /// </summary>
 [Authorize]
 public class ReportCenterController : BaseController
 {
     private readonly ReportCenterService _svc;
     private readonly ICurrentUser _me;
+
+    /// <summary>新建 SQL 报表时给一段能直接跑的示例，避免面对空白编辑器。</summary>
+    private const string SampleSql = """
+        -- 医生工作量：报告数 / 阳性数，按报告医生汇总
+        -- 参数用 @名字，页面会自动识别并生成输入框
+        SELECT ua.DisplayName      AS 报告医生,
+               COUNT(*)            AS 报告数,
+               SUM(r.IsPositive)   AS 阳性数
+        FROM Reports r
+        JOIN Exams e       ON e.Id  = r.ExamId
+        LEFT JOIN Users ua ON ua.Id = r.AuthorId
+        WHERE r.Status = 2
+          AND date(r.AuditedAt) BETWEEN @from AND @to
+        GROUP BY ua.DisplayName
+        ORDER BY 报告数 DESC
+        """;
 
     public ReportCenterController(ReportCenterService svc, ICurrentUser me)
     {
@@ -41,7 +57,7 @@ public class ReportCenterController : BaseController
         if (def == null) return NotFound();
         if (!def.IsPublished && !User.IsInRole("Admin")) return Forbid();
 
-        PrepareRunView(def, _svc.Parse(def.DefinitionJson), new Dictionary<string, string?>());
+        PrepareRunView(def, new Dictionary<string, string?>());
         return View();
     }
 
@@ -52,10 +68,9 @@ public class ReportCenterController : BaseController
         if (def == null) return NotFound();
         if (!def.IsPublished && !User.IsInRole("Admin")) return Forbid();
 
-        var query = _svc.Parse(def.DefinitionJson);
         var raw = form.Where(kv => !kv.Key.StartsWith("__"))
                       .ToDictionary(kv => kv.Key, kv => (string?)kv.Value);
-        PrepareRunView(def, query, raw);
+        PrepareRunView(def, raw);
         return View();
     }
 
@@ -67,12 +82,11 @@ public class ReportCenterController : BaseController
         if (def == null) return NotFound();
         if (!def.IsPublished && !User.IsInRole("Admin")) return Forbid();
 
-        var query = _svc.Parse(def.DefinitionJson);
         var raw = Request.Query.Where(kv => !kv.Key.StartsWith("__"))
                                .ToDictionary(kv => kv.Key, kv => (string?)kv.Value);
         try
         {
-            var result = _svc.Execute(query, raw);
+            var result = _svc.ExecuteDefinition(def, raw);
             var bytes = Encoding.UTF8.GetPreamble()
                 .Concat(Encoding.UTF8.GetBytes(_svc.ToCsv(result)))
                 .ToArray();
@@ -85,7 +99,7 @@ public class ReportCenterController : BaseController
         }
     }
 
-    // ---------------- 设计器 ----------------
+    // ---------------- 勾选式设计器 ----------------
 
     /// <summary>构建器。id=0 为新建，也是医生自助查询的入口（不落库）。</summary>
     public IActionResult Build(int id = 0)
@@ -145,8 +159,9 @@ public class ReportCenterController : BaseController
             Name = (name ?? "").Trim(),
             Category = string.IsNullOrWhiteSpace(category) ? "综合" : category.Trim(),
             DataSet = "ExamReport",
-            Description = description ?? "",
+            Mode = ReportMode.Structured,
             DefinitionJson = definitionJson ?? "",
+            Description = description ?? "",
             IsPublished = isPublished
         };
 
@@ -159,6 +174,92 @@ public class ReportCenterController : BaseController
         Try(() => _svc.Save(def, _me.Id ?? 0), $"报表「{def.Name}」已保存");
         return RedirectToAction(nameof(Index));
     }
+
+    // ---------------- SQL 设计器 ----------------
+
+    /// <summary>SQL 编辑器：写 SQL、自动识别参数、试运行、保存。</summary>
+    public IActionResult Sql(int id = 0)
+    {
+        var def = id > 0 ? _svc.GetById(id) : null;
+
+        ViewBag.CanSave = User.IsInRole("Admin");
+        ViewBag.Definition = def;
+        ViewBag.Name = def?.Name ?? "";
+        ViewBag.Code = def?.Code ?? "";
+        ViewBag.Category = def?.Category ?? "综合";
+        ViewBag.Description = def?.Description ?? "";
+        ViewBag.IsPublished = def?.IsPublished ?? false;
+        ViewBag.SqlText = def != null && !string.IsNullOrWhiteSpace(def.SqlText) ? def.SqlText : SampleSql;
+        ViewBag.ParamJson = def?.ParamJson ?? "";
+        return View();
+    }
+
+    /// <summary>SQL 试运行。</summary>
+    [HttpPost]
+    public IActionResult SqlPreview([FromBody] SqlPreviewRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req?.Sql))
+            return Json(new { ok = false, error = "SQL 不能为空" });
+        try
+        {
+            var result = _svc.ExecuteSql(req.Sql, req.Params ?? new(), _svc.ParseParams(req.ParamJson));
+            return Json(new
+            {
+                ok = true,
+                columns = result.Columns,
+                rows = result.Rows,
+                sql = result.Sql,
+                truncated = result.Truncated,
+                paramsUsed = result.Parameters
+            });
+        }
+        catch (BusinessException ex)
+        {
+            return Json(new { ok = false, error = ex.Message });
+        }
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Admin")]
+    public IActionResult SaveSql(int id, string code, string name, string category, string description,
+        string sqlText, string paramJson, bool isPublished)
+    {
+        var def = new ReportDefinition
+        {
+            Id = id,
+            Code = (code ?? "").Trim(),
+            Name = (name ?? "").Trim(),
+            Category = string.IsNullOrWhiteSpace(category) ? "综合" : category.Trim(),
+            DataSet = "ExamReport",
+            Mode = ReportMode.Sql,
+            SqlText = sqlText ?? "",
+            ParamJson = paramJson ?? "",
+            DefinitionJson = "",
+            Description = description ?? "",
+            IsPublished = isPublished
+        };
+
+        if (string.IsNullOrWhiteSpace(def.Code) || string.IsNullOrWhiteSpace(def.Name))
+        {
+            Fail("报表编码与名称不能为空");
+            return RedirectToAction(nameof(Sql), new { id });
+        }
+
+        try
+        {
+            _svc.ValidateSql(def.SqlText);
+        }
+        catch (BusinessException ex)
+        {
+            Fail($"保存失败：{ex.Message}");
+            return RedirectToAction(nameof(Sql), new { id });
+        }
+
+        Try(() => _svc.Save(def, _me.Id ?? 0), $"报表「{def.Name}」已保存");
+        return RedirectToAction(nameof(Index));
+    }
+
+    // ---------------- 通用维护 ----------------
 
     [HttpPost]
     [Authorize(Roles = "Admin")]
@@ -178,35 +279,51 @@ public class ReportCenterController : BaseController
 
     // ---------------- 私有 ----------------
 
-    private void PrepareRunView(ReportDefinition def, ReportQuery query, Dictionary<string, string?> raw)
+    private void PrepareRunView(ReportDefinition def, Dictionary<string, string?> raw)
     {
-        var all = _svc.FilterFields();
-        var keys = query.Filters.Select(f => f.Column).ToHashSet();
-        var filterFields = all.Where(f => keys.Contains(f.Key)).ToList();
+        var isSql = def.Mode == ReportMode.Sql;
+        var paramDefs = isSql ? _svc.ParseParams(def.ParamJson) : new List<ReportParam>();
+        var query = isSql ? new ReportQuery() : _svc.Parse(def.DefinitionJson);
 
         var from = DateTime.Today.AddDays(-30);
         var to = DateTime.Today;
 
-        // 首次进入（没带任何参数）：给日期类筛选填默认近 30 天，打开就有数据
+        // 首次进入（没带参数）按定义里的默认值回填
         if (raw.Count == 0)
         {
-            foreach (var f in filterFields.Where(f => f.Type == ReportFieldType.Date))
+            if (isSql)
             {
-                var flt = query.Filters.FirstOrDefault(x => x.Column == f.Key);
-                var p = string.IsNullOrWhiteSpace(flt?.Param) ? f.Key.Split('.').Last() : flt!.Param!;
-                raw[p + "_from"] = from.ToString("yyyy-MM-dd");
-                raw[p + "_to"] = to.ToString("yyyy-MM-dd");
+                foreach (var p in paramDefs)
+                {
+                    var dv = ReportCenterService.ResolveDefault(p.Default);
+                    if (!string.IsNullOrWhiteSpace(dv)) raw[p.Name] = dv;
+                }
+            }
+            else
+            {
+                foreach (var f in _svc.FilterFields().Where(f => f.Type == ReportFieldType.Date))
+                {
+                    var flt = query.Filters.FirstOrDefault(x => x.Column == f.Key);
+                    if (flt == null) continue;
+                    var p = string.IsNullOrWhiteSpace(flt.Param) ? f.Key.Split('.').Last() : flt.Param!;
+                    raw[p + "_from"] = from.ToString("yyyy-MM-dd");
+                    raw[p + "_to"] = to.ToString("yyyy-MM-dd");
+                }
             }
         }
 
         ViewBag.Definition = def;
+        ViewBag.IsSqlMode = isSql;
         ViewBag.Query = query;
-        ViewBag.FilterFields = filterFields;
+        ViewBag.ParamDefs = paramDefs;
+        ViewBag.FilterFields = isSql
+            ? new List<ReportField>()
+            : _svc.FilterFields().Where(f => query.Filters.Any(x => x.Column == f.Key)).ToList();
         ViewBag.Raw = raw;
         ViewBag.From = from.ToString("yyyy-MM-dd");
         ViewBag.To = to.ToString("yyyy-MM-dd");
 
-        try { ViewBag.Result = _svc.Execute(query, raw); }
+        try { ViewBag.Result = _svc.ExecuteDefinition(def, raw); }
         catch (BusinessException ex) { ViewBag.Error = ex.Message; }
     }
 }
@@ -218,3 +335,10 @@ public class PreviewRequest
     public Dictionary<string, string?>? Params { get; set; }
 }
 
+/// <summary>SQL 试运行请求。</summary>
+public class SqlPreviewRequest
+{
+    public string? Sql { get; set; }
+    public string? ParamJson { get; set; }
+    public Dictionary<string, string?>? Params { get; set; }
+}

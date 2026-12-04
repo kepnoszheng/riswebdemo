@@ -63,6 +63,32 @@ public class ReportField
     };
 }
 
+/// <summary>报表定义方式。</summary>
+public enum ReportMode
+{
+    /// <summary>勾选维度/指标，服务端拼 SQL。</summary>
+    Structured = 0,
+
+    /// <summary>实施直接写 SQL 文本。</summary>
+    Sql = 1
+}
+
+/// <summary>SQL 模式下的一个查询参数。</summary>
+public class ReportParam
+{
+    /// <summary>参数名，不带 @，例如 from。</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>页面上的中文标签。</summary>
+    public string Label { get; set; } = string.Empty;
+
+    /// <summary>date / text。</summary>
+    public string Type { get; set; } = "text";
+
+    /// <summary>默认值，日期支持 today、-30 这类相对写法。</summary>
+    public string? Default { get; set; }
+}
+
 /// <summary>
 /// 报表定义。结构化存储「维度 + 指标 + 筛选」，由服务端生成 SQL，
 /// 实施不用写 SQL，也就不存在执行任意 SQL 的风险。
@@ -82,6 +108,15 @@ public class ReportDefinition
 
     [StringLength(32)]
     public string DataSet { get; set; } = "ExamReport";
+
+    /// <summary>定义方式：勾选式 或 SQL 手写。</summary>
+    public ReportMode Mode { get; set; } = ReportMode.Structured;
+
+    /// <summary>SQL 模式下实施写的 SQL，参数用 @name。</summary>
+    public string SqlText { get; set; } = string.Empty;
+
+    /// <summary>SQL 模式的参数定义（ReportParam 数组的 JSON）。</summary>
+    public string ParamJson { get; set; } = string.Empty;
 
     /// <summary>维度/指标/筛选/排序的 JSON。</summary>
     public string DefinitionJson { get; set; } = string.Empty;

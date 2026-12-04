@@ -17,7 +17,8 @@
                 <a class="btn btn-secondary" asp-action="Build" asp-route-id="0">自助查询</a>
                 @if (isAdmin)
                 {
-                    <a class="btn btn-primary" asp-action="Build" asp-route-id="0">+ 新建报表</a>
+                    <a class="btn btn-secondary" asp-action="Build" asp-route-id="0">勾选式新建</a>
+                    <a class="btn btn-primary" asp-action="Sql" asp-route-id="0">写 SQL 新建</a>
                 }
             </div>
         </div>
@@ -55,13 +56,20 @@
                         <div class="rc-card-desc">@(string.IsNullOrWhiteSpace(def.Description) ? "暂无说明" : def.Description)</div>
                         <div class="rc-card-meta">
                             <code>@def.Code</code>
-                            <span class="muted">· 更新于 @def.UpdatedAt.ToString("MM-dd HH:mm")</span>
+                            <span class="muted">· @(def.Mode == RisWebDemo.Models.ReportMode.Sql ? "SQL 手写" : "勾选配置") · 更新于 @def.UpdatedAt.ToString("MM-dd HH:mm")</span>
                         </div>
                         <div class="rc-card-foot">
                             <a class="btn btn-primary btn-sm" asp-action="Run" asp-route-code="@def.Code">查看</a>
                             @if (isAdmin)
                             {
-                                <a class="btn btn-secondary btn-sm" asp-action="Build" asp-route-id="@def.Id">编辑</a>
+                                @if (def.Mode == RisWebDemo.Models.ReportMode.Sql)
+                                {
+                                    <a class="btn btn-secondary btn-sm" asp-action="Sql" asp-route-id="@def.Id">改 SQL</a>
+                                }
+                                else
+                                {
+                                    <a class="btn btn-secondary btn-sm" asp-action="Build" asp-route-id="@def.Id">编辑</a>
+                                }
                                 <form method="post" asp-action="Publish" class="inline-form">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@def.Id" />

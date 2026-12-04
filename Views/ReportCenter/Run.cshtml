@@ -3,6 +3,8 @@
     var def = (ReportDefinition)ViewBag.Definition;
     var query = (ReportQuery)ViewBag.Query;
     var filterFields = (List<ReportField>)ViewBag.FilterFields;
+    var paramDefs = ViewBag.ParamDefs as List<ReportParam> ?? new List<ReportParam>();
+    var isSqlMode = ViewBag.IsSqlMode is bool b && b;
     var raw = ViewBag.Raw as Dictionary<string, string?> ?? new Dictionary<string, string?>();
     var result = ViewBag.Result as ReportResult;
     var error = ViewBag.Error as string;
@@ -18,7 +20,31 @@
             <form method="post" id="runForm">
                 @Html.AntiForgeryToken()
                 <div class="filter-bar">
-                    @foreach (var f in filterFields)
+                    @if (isSqlMode)
+                    {
+                        foreach (var p in paramDefs)
+                        {
+                            var v = raw.TryGetValue(p.Name, out var pv) ? pv : p.Default;
+                            if (v == "today") { v = DateTime.Today.ToString("yyyy-MM-dd"); }
+                            if (p.Type == "date")
+                            {
+                                <div class="filter-item">
+                                    <label class="label">@p.Label</label>
+                                    <input type="date" name="@p.Name" value="@v" />
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="filter-item">
+                                    <label class="label">@p.Label</label>
+                                    <input type="text" name="@p.Name" value="@v" />
+                                </div>
+                            }
+                        }
+                    }
+                    else
+                    {
+                    foreach (var f in filterFields)
                     {
                         var flt = query.Filters.FirstOrDefault(x => x.Column == f.Key);
                         var p = string.IsNullOrWhiteSpace(flt?.Param) ? f.Key.Split('.').Last() : flt!.Param!;
@@ -56,6 +82,7 @@
                                 <input type="text" name="@p" value="@v" placeholder="支持模糊匹配" />
                             </div>
                         }
+                    }
                     }
                     <div class="filter-actions">
                         <button type="submit" class="btn btn-primary">查询</button>

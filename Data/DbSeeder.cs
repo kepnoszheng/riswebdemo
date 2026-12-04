@@ -30,6 +30,7 @@ public static class DbSeeder
 
         SeedTodayDemo(db);
         SeedWorkloadConfig(db);
+        SeedReportCenter(db);
     }
 
     // ---------------- 主数据 ----------------
@@ -375,7 +376,31 @@ public static class DbSeeder
         }
     }
 
-    // ---------------- 工具方法 ----------------
+    private static void SeedReportCenter(AppDbContext db)
+    {
+        if (!db.ReportFields.Any())
+        {
+            db.ReportFields.AddRange(ReportFieldDefaults.Items().Select(f => new ReportField
+            {
+                DataSet = "ExamReport",
+                Key = f.Key,
+                Column = f.Column,
+                Label = f.Label,
+                Type = f.Type,
+                Aggregate = f.Aggregate,
+                CanGroup = f.CanGroup,
+                CanFilter = f.CanFilter,
+                SortOrder = f.SortOrder
+            }));
+            db.SaveChanges();
+        }
+
+        if (!db.ReportDefinitions.Any())
+        {
+            db.ReportDefinitions.AddRange(ReportFieldDefaults.Templates());
+            db.SaveChanges();
+        }
+    }
 
     private static User NewUser(string username, string password, string displayName, UserRole role) => new()
     {

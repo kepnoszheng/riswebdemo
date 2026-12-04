@@ -21,6 +21,10 @@ public class AppDbContext : DbContext
 
     public DbSet<WorkloadTemplate> WorkloadTemplates => Set<WorkloadTemplate>();
 
+    public DbSet<ReportField> ReportFields => Set<ReportField>();
+
+    public DbSet<ReportDefinition> ReportDefinitions => Set<ReportDefinition>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -29,6 +33,8 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<Patient>().HasIndex(p => p.PatientNo).IsUnique();
         modelBuilder.Entity<Exam>().HasIndex(e => e.ExamNo).IsUnique();
         modelBuilder.Entity<WorkloadConfigItem>().HasIndex(c => c.Code).IsUnique();
+        modelBuilder.Entity<ReportField>().HasIndex(f => f.Key).IsUnique();
+        modelBuilder.Entity<ReportDefinition>().HasIndex(d => d.Code).IsUnique();
 
         // 报告与检查一对一
         modelBuilder.Entity<Report>()

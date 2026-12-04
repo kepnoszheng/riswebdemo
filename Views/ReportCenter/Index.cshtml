@@ -1,0 +1,84 @@
+@model List<RisWebDemo.Models.ReportDefinition>
+@{
+    ViewData["Title"] = "报表中心";
+    ViewData["Subtitle"] = "实施配置一次口径，医生随时自助取数，不用研发改代码";
+    var isAdmin = User.IsInRole("Admin");
+}
+
+<div class="stack">
+
+    <div class="card">
+        <div class="card-body rc-toolbar">
+            <div>
+                <div class="rc-toolbar-title">统计报表目录</div>
+                <div class="muted">共 @Model.Count 张报表。点开即可填条件查询并导出 Excel（CSV）。</div>
+            </div>
+            <div class="rc-toolbar-actions">
+                <a class="btn btn-secondary" asp-action="Build" asp-route-id="0">自助查询</a>
+                @if (isAdmin)
+                {
+                    <a class="btn btn-primary" asp-action="Build" asp-route-id="0">+ 新建报表</a>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (!Model.Any())
+    {
+        <div class="card">
+            <div class="card-body empty-state">
+                <div class="empty-title">还没有报表</div>
+                <div class="muted">点右上角「新建报表」，勾选想要统计的维度与指标就能生成。</div>
+            </div>
+        </div>
+    }
+
+    @foreach (var group in Model.GroupBy(d => d.Category))
+    {
+        <div class="rc-group">
+            <div class="rc-group-title">@group.Key</div>
+            <div class="rc-grid">
+                @foreach (var def in group)
+                {
+                    <div class="rc-card">
+                        <div class="rc-card-head">
+                            <div class="rc-card-name">@def.Name</div>
+                            @if (def.IsPublished)
+                            {
+                                <span class="tag tag-green">已发布</span>
+                            }
+                            else
+                            {
+                                <span class="tag tag-gray">草稿</span>
+                            }
+                        </div>
+                        <div class="rc-card-desc">@(string.IsNullOrWhiteSpace(def.Description) ? "暂无说明" : def.Description)</div>
+                        <div class="rc-card-meta">
+                            <code>@def.Code</code>
+                            <span class="muted">· 更新于 @def.UpdatedAt.ToString("MM-dd HH:mm")</span>
+                        </div>
+                        <div class="rc-card-foot">
+                            <a class="btn btn-primary btn-sm" asp-action="Run" asp-route-code="@def.Code">查看</a>
+                            @if (isAdmin)
+                            {
+                                <a class="btn btn-secondary btn-sm" asp-action="Build" asp-route-id="@def.Id">编辑</a>
+                                <form method="post" asp-action="Publish" class="inline-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@def.Id" />
+                                    <input type="hidden" name="published" value="@(def.IsPublished ? "false" : "true")" />
+                                    <button type="submit" class="btn btn-ghost btn-sm">@(def.IsPublished ? "下架" : "发布")</button>
+                                </form>
+                                <form method="post" asp-action="Delete" class="inline-form"
+                                      onsubmit="return confirm('确定删除报表「@def.Name」？');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@def.Id" />
+                                    <button type="submit" class="btn btn-danger btn-sm">删除</button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>

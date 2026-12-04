@@ -1,0 +1,317 @@
+@using RisWebDemo.Models
+@{
+    var def = ViewBag.Definition as ReportDefinition;
+    var groupFields = (List<ReportField>)ViewBag.GroupFields;
+    var metricFields = (List<ReportField>)ViewBag.MetricFields;
+    var filterFields = (List<ReportField>)ViewBag.FilterFields;
+    var canSave = (bool)ViewBag.CanSave;
+
+    var mode = def == null ? (canSave ? "新建报表" : "自助查询") : "编辑报表";
+    ViewData["Title"] = mode;
+    ViewData["Subtitle"] = "勾选想要统计的中文维度与指标，右侧立刻出结果；不用写 SQL，也不用找研发改代码";
+}
+
+<div class="stack rc-build">
+
+    <div class="card">
+        <div class="card-body rc-build-head">
+            <div>
+                <div class="rc-pipeline">
+                    <span class="step">1 选数据集</span>
+                    <span class="arrow">→</span>
+                    <span class="step">2 勾维度</span>
+                    <span class="arrow">→</span>
+                    <span class="step">3 勾指标</span>
+                    <span class="arrow">→</span>
+                    <span class="step">4 预览 / 保存</span>
+                </div>
+                <div class="muted">数据集：<strong>@ViewBag.DataSetName</strong></div>
+            </div>
+            <div class="rc-build-actions">
+                <button type="button" class="btn btn-primary" onclick="preview()">预览结果</button>
+                @if (canSave)
+                {
+                    <button type="button" class="btn btn-secondary" onclick="saveReport()">保存报表</button>
+                }
+                <a class="btn btn-ghost" asp-action="Index">返回目录</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="rc-build-body">
+
+        <!-- 左：配置面板 -->
+        <div class="rc-panel">
+            <div class="rc-block">
+                <div class="rc-block-title">分组维度 <span class="hint">按什么分组统计</span></div>
+                <div class="rc-check-list" id="dimList">
+                    @foreach (var f in groupFields)
+                    {
+                        <label class="rc-check" data-key="@f.Key" data-label="@f.Label">
+                            <input type="checkbox" value="@f.Key" />
+                            <span>@f.Label</span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="rc-block">
+                <div class="rc-block-title">统计指标 <span class="hint">要算什么数</span></div>
+                <div class="rc-check-list" id="metricList">
+                    @foreach (var f in metricFields)
+                    {
+                        <label class="rc-check" data-key="@f.Key" data-label="@f.Label" data-agg="@f.Aggregate">
+                            <input type="checkbox" value="@f.Key" />
+                            <span>@f.Label</span>
+                            <em class="rc-unit">@f.AggregateText()</em>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="rc-block">
+                <div class="rc-block-title">筛选条件 <span class="hint">可选，留空为全部</span></div>
+                <div class="rc-check-list" id="filterList">
+                    @foreach (var f in filterFields)
+                    {
+                        <label class="rc-check" data-key="@f.Key" data-label="@f.Label" data-type="@((int)f.Type)">
+                            <input type="checkbox" value="@f.Key" />
+                            <span>@f.Label</span>
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="rc-block">
+                <div class="rc-block-title">排序</div>
+                <select id="orderSelect" class="rc-input"></select>
+            </div>
+        </div>
+
+        <!-- 右：预览 -->
+        <div class="rc-preview">
+            <div class="rc-preview-head">
+                <div class="card-title">实时预览</div>
+                <div id="previewMeta" class="muted">勾选左侧条件后自动生成</div>
+            </div>
+            <div id="previewBox" class="rc-preview-box">
+                <div class="rc-placeholder">还没有勾选维度或指标</div>
+            </div>
+            <details class="sql-details" id="sqlDetail" style="display:none">
+                <summary>生成的 SQL</summary>
+                <pre id="sqlText"></pre>
+            </details>
+        </div>
+    </div>
+</div>
+
+@if (canSave)
+{
+    <form id="saveForm" method="post" asp-action="Save" style="display:none">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" value="@(def?.Id ?? 0)" />
+        <input type="hidden" name="code" id="fCode" />
+        <input type="hidden" name="name" id="fName" />
+        <input type="hidden" name="category" id="fCategory" />
+        <input type="hidden" name="description" id="fDescription" />
+        <input type="hidden" name="definitionJson" id="fJson" />
+        <input type="hidden" name="isPublished" id="fPublished" />
+    </form>
+
+    <div class="card rc-save-card">
+        <div class="card-body">
+            <div class="rc-save-grid">
+                <div class="filter-item">
+                    <label class="label">报表名称</label>
+                    <input type="text" id="sName" class="rc-input" value="@ViewBag.Name" placeholder="例如：医生月度工作量" />
+                </div>
+                <div class="filter-item">
+                    <label class="label">报表编码（英文/数字/短横线，唯一）</label>
+                    <input type="text" id="sCode" class="rc-input" value="@ViewBag.Code" placeholder="doctor-monthly" />
+                </div>
+                <div class="filter-item">
+                    <label class="label">分类</label>
+                    <input type="text" id="sCategory" class="rc-input" value="@ViewBag.Category" placeholder="工作量 / 运营 / 质控" />
+                </div>
+                <div class="filter-item rc-span2">
+                    <label class="label">说明</label>
+                    <input type="text" id="sDesc" class="rc-input" value="@ViewBag.Description" placeholder="这张报表统计什么，给谁看" />
+                </div>
+                <label class="rc-check rc-published">
+                    <input type="checkbox" id="sPublished" checked="@((bool)ViewBag.IsPublished)" />
+                    <span>发布到医生端</span>
+                </label>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+<script>
+    var INIT = @Html.Raw(string.IsNullOrWhiteSpace((string)ViewBag.QueryJson) ? "{}" : ViewBag.QueryJson);
+    var TODAY = '@DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd")';
+    var TODAY_END = '@DateTime.Today.ToString("yyyy-MM-dd")';
+    var debounceTimer = null;
+
+    function collect() {
+        var dims = [];
+        document.querySelectorAll('#dimList input:checked').forEach(function (c) { dims.push(c.value); });
+
+        var mets = [];
+        document.querySelectorAll('#metricList input:checked').forEach(function (c) {
+            var lab = c.closest('.rc-check');
+            mets.push({ column: c.value, agg: lab.dataset.agg, label: '' });
+        });
+
+        var filters = [];
+        document.querySelectorAll('#filterList input:checked').forEach(function (c) {
+            var lab = c.closest('.rc-check');
+            var t = parseInt(lab.dataset.type);
+            var op = t === 2 ? 'Between' : (t === 3 ? 'Equal' : 'Like');
+            var param = c.value.split('.').pop();
+            filters.push({ column: c.value, op: op, param: param });
+        });
+
+        var order = document.getElementById('orderSelect').value;
+        return {
+            dataSet: 'ExamReport',
+            dimensions: dims,
+            metrics: mets,
+            filters: filters,
+            orderBy: order || null
+        };
+    }
+
+    function syncOrderOptions() {
+        var sel = document.getElementById('orderSelect');
+        var cur = sel.value;
+        sel.innerHTML = '';
+        var opts = [];
+        document.querySelectorAll('#metricList input:checked').forEach(function (c) {
+            var lab = c.closest('.rc-check');
+            var text = lab.dataset.agg === 'Avg' ? '平均' + lab.dataset.label : lab.dataset.label;
+            opts.push({ v: c.value, t: text });
+        });
+        if (opts.length === 0) { opts.push({ v: '', t: '（先勾选指标）' }); }
+        opts.forEach(function (o) {
+            var op1 = document.createElement('option');
+            op1.value = o.v; op1.textContent = o.t + ' 从大到小';
+            sel.appendChild(op1);
+            var op2 = document.createElement('option');
+            op2.value = o.v + ' asc'; op2.textContent = o.t + ' 从小到大';
+            sel.appendChild(op2);
+            var op3 = document.createElement('option');
+            op3.value = o.v + ' desc'; op3.textContent = o.t + ' 从大到小';
+            sel.appendChild(op3);
+        });
+        // 回填
+        if (cur && Array.from(sel.options).some(function (o) { return o.value === cur; })) sel.value = cur;
+    }
+
+    function buildParams(q) {
+        var p = {};
+        q.filters.forEach(function (f) {
+            if (f.op === 'Between') { p[f.param + '_from'] = TODAY; p[f.param + '_to'] = TODAY_END; }
+        });
+        return p;
+    }
+
+    function preview() {
+        var q = collect();
+        var box = document.getElementById('previewBox');
+        var meta = document.getElementById('previewMeta');
+
+        if (q.dimensions.length === 0 && q.metrics.length === 0) {
+            box.innerHTML = '<div class="rc-placeholder">请至少勾选一个维度或指标</div>';
+            return;
+        }
+
+        meta.textContent = '查询中…';
+
+        fetch('/ReportCenter/Preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: q, params: buildParams(q) })
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            if (!data.ok) {
+                box.innerHTML = '<div class="alert alert-error">' + data.error + '</div>';
+                meta.textContent = '执行失败';
+                return;
+            }
+            var html = '<div class="table-wrap"><table class="grid"><thead><tr>';
+            data.columns.forEach(function (c) { html += '<th>' + c + '</th>'; });
+            html += '</tr></thead><tbody>';
+            if (data.rows.length === 0) {
+                html += '<tr><td colspan="' + data.columns.length + '" class="muted" style="text-align:center;padding:24px">没有数据</td></tr>';
+            }
+            data.rows.forEach(function (row) {
+                html += '<tr>';
+                row.forEach(function (cell) { html += '<td>' + (cell === null ? '' : cell) + '</td>'; });
+                html += '</tr>';
+            });
+            html += '</tbody></table></div>';
+            box.innerHTML = html;
+            meta.textContent = '共 ' + data.rows.length + ' 行' + (data.truncated ? '（已截断）' : '');
+            document.getElementById('sqlDetail').style.display = 'block';
+            document.getElementById('sqlText').textContent = data.sql;
+        })
+        .catch(function (e) {
+            box.innerHTML = '<div class="alert alert-error">请求失败：' + e + '</div>';
+        });
+    }
+
+    function saveReport() {
+        var name = document.getElementById('sName').value.trim();
+        var code = document.getElementById('sCode').value.trim();
+        if (!name || !code) { alert('请填写报表名称和编码'); return; }
+        var q = collect();
+        document.getElementById('fName').value = name;
+        document.getElementById('fCode').value = code;
+        document.getElementById('fCategory').value = document.getElementById('sCategory').value.trim() || '综合';
+        document.getElementById('fDescription').value = document.getElementById('sDesc').value.trim();
+        document.getElementById('fJson').value = JSON.stringify(q);
+        document.getElementById('fPublished').value = document.getElementById('sPublished').checked ? 'true' : 'false';
+        document.getElementById('saveForm').submit();
+    }
+
+    function schedulePreview() {
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(preview, 400);
+    }
+
+    document.querySelectorAll('#dimList input, #metricList input, #filterList input').forEach(function (c) {
+        c.addEventListener('change', function () {
+            syncOrderOptions();
+            schedulePreview();
+        });
+    });
+    document.getElementById('orderSelect').addEventListener('change', schedulePreview);
+
+    // 初始化：回填已有定义
+    document.addEventListener('DOMContentLoaded', function () {
+        try {
+            var q = INIT || {};
+            (q.dimensions || []).forEach(function (k) {
+                var el = document.querySelector('#dimList input[value="' + k + '"]');
+                if (el) el.checked = true;
+            });
+            (q.metrics || []).forEach(function (m) {
+                var el = document.querySelector('#metricList input[value="' + m.column + '"]');
+                if (el) el.checked = true;
+            });
+            (q.filters || []).forEach(function (f) {
+                var el = document.querySelector('#filterList input[value="' + f.column + '"]');
+                if (el) el.checked = true;
+            });
+            syncOrderOptions();
+            if (q.orderBy) {
+                var sel = document.getElementById('orderSelect');
+                if (Array.from(sel.options).some(function (o) { return o.value === q.orderBy; })) sel.value = q.orderBy;
+            }
+        } catch (e) { }
+        preview();
+    });
+</script>
+}

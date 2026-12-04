@@ -53,6 +53,7 @@ flowchart LR
 | 用户管理 | 新增用户、重置密码、启用/停用 |
 | 审计日志 | 关键操作留痕，记录操作人、动作、明细与时间 |
 | 工作量报表 | 按医生统计报告书写量与审核量，口径与模板可在网页上配置 |
+| 报表中心 | 实施在网页上勾选维度和指标即可定义统计报表，医生自助查询并导出，改口径不用改代码 |
 | 影像调阅 | 报告与审核页面一键调阅 PACS 影像，带调阅审计 |
 
 ### 角色与权限
@@ -60,10 +61,10 @@ flowchart LR
 | 角色 | 代码值 | 可访问功能 |
 |---|---|---|
 | 管理员 | `Admin` | 全部 |
-| 登记员 | `Registrar` | 患者管理、检查登记、检查工作台（预约） |
-| 技师 | `Technician` | 检查工作台（开始/完成） |
-| 诊断医生 | `Doctor` | 检查工作台、报告编写 |
-| 审核医生 | `Auditor` | 检查工作台、报告审核 |
+| 登记员 | `Registrar` | 患者管理、检查登记、检查工作台（预约）、报表中心（查看） |
+| 技师 | `Technician` | 检查工作台（开始/完成）、报表中心（查看） |
+| 诊断医生 | `Doctor` | 检查工作台、报告编写、报表中心（查看 + 自助查询） |
+| 审核医生 | `Auditor` | 检查工作台、报告审核、报表中心（查看 + 自助查询） |
 
 权限有两道：Controller 上的 `[Authorize(Roles=...)]` 控制入口，Service 层守卫控制动作，界面隐藏只是体验优化，不承担安全职责。
 
@@ -111,6 +112,87 @@ flowchart LR
 ### 支持导出
 
 `/Workload/Export` 导出 CSV（带 UTF-8 BOM，Excel 直接打开不乱码），书写表、审核表、全院指标三段分开。
+
+## 报表中心（动态报表）
+
+工作量报表回答的是「已知的那几个指标怎么算」；报表中心回答的是「下一个人想统计什么」。后者不靠研发改代码，实施在网页上勾一遍就成一张报表。
+
+### 为什么不是让实施写 SQL
+
+润乾那类工具的核心是「实施会写 SQL」。在本项目里我把这一层换成了**字段元数据 + 可视化勾选**，原因有三个：
+
+1. 医院里会写 SQL 的实施是少数，会勾复选框的是多数；
+2. 放开任意 SQL 就要承担注入、慢查询、误全表扫描的责任，勾选式天然只读、天然走索引字段；
+3. 勾选出来的报表，口径是结构化的（维度/指标/筛选），后面做权限、做订阅、做图表都还有得改；写死的 SQL 文本没法二次加工。
+
+SQL 仍然在跑，只是由服务端根据勾选结果生成，实施看不到也不需要看。
+
+### 三层结构
+
+| 层 | 存哪 | 谁维护 | 改它意味着 |
+|---|---|---|---|
+| 可统计字段 | `ReportFields` 表 | 研发 | 多一个可勾选的中文维度/指标 |
+| 报表定义 | `ReportDefinitions` 表 | 实施 | 多一张报表、改一次口径 |
+| 查询结果 | 不落库 | — | — |
+
+字段元数据长这样，`Column` 是 SQL 表达式，前端永远拿不到，只能传 `Key`：
+
+```csharp
+new() { Key = "d.author", Column = "ua.DisplayName", Label = "报告医生",
+        Type = ReportFieldType.Text, CanGroup = true, CanFilter = true }
+new() { Key = "m.positive", Column = "r.IsPositive", Label = "阳性数",
+        Type = ReportFieldType.Number, Aggregate = "Sum" }
+new() { Key = "m.turnaround",
+        Column = "(julianday(r.AuditedAt) - julianday(e.CompletedAt)) * 24 * 60",
+        Label = "出报告时长(分)", Aggregate = "Avg" }
+```
+
+目前开放 10 个维度（报告日期、报告医生、审核医生、设备类型、申请科室、检查项目、检查部位、患者性别、是否急诊、是否阳性）和 8 个指标（报告数、阳性数、急诊数、会诊数、双签数、修改次数、撤回次数、平均出报告时长）。数据集只有一个 `ExamReport`，即检查 + 报告 + 患者 + 医生的宽表连接。
+
+### 实施的操作路径
+
+1. 进「报表中心 → 新建报表」；
+2. 左边勾维度（按什么分组）、勾指标（要算什么数）、勾筛选（日期区间等）；
+3. 右边实时出表格，勾一下刷新一次，不用点按钮试错；
+4. 填名称、编码、分类，勾「发布到医生端」，保存。
+
+保存后这张报表就出现在所有人的报表目录里，医生点「查看」、选日期、导出 CSV。全程没有 SQL、没有发布、没有重启。
+
+### 生成的 SQL 长什么样
+
+勾选「报告医生 + 设备类型」「报告数 + 阳性数」「报告日期区间」，服务端生成：
+
+```sql
+SELECT ua.DisplayName AS "报告医生", m.Code AS "设备类型",
+       COUNT(*) AS "报告数", SUM(r.IsPositive) AS "阳性数"
+FROM Reports r
+JOIN Exams e ON e.Id = r.ExamId
+JOIN Patients p ON p.Id = e.PatientId
+LEFT JOIN Modalities m ON m.Id = e.ModalityId
+...
+WHERE date(r.AuditedAt) >= @p0 AND date(r.AuditedAt) < @p1
+GROUP BY ua.DisplayName, m.Code
+ORDER BY "报告数" DESC
+LIMIT 5000
+```
+
+页面底部「生成的 SQL」可以展开看，排查口径争议时有用；值和日期全部走参数绑定。
+
+### 安全边界
+
+| 风险 | 处理 |
+|---|---|
+| 注入 | 前端只提交字段 `Key`，SQL 片段一律来自 `ReportFields` 表；值全部参数化 |
+| 写库 | 报表查询走独立只读连接串 `ReportReadOnly`（`Mode=ReadOnly`），物理上写不进去 |
+| 慢查询 | `CommandTimeout = 15`，行数上限 5000，超出标记「已截断」 |
+| 越权 | 目录与运行对所有登录用户开放；新建/保存/发布/删除仅 `Admin`（实施工程师） |
+| 未发布泄漏 | 草稿只有管理员能打开，医生端目录只列 `IsPublished = true` |
+
+### 加一个新指标要改什么
+
+只有研发要动，且只动一处：`Data/ReportFieldDefaults.cs` 里加一条 `ReportField`，然后重建库（本项目用 `EnsureCreated`，无迁移）。页面、服务、导出、筛选控件全部按元数据自动长出来。
+
+换库时注意 `m.turnaround` 用了 SQLite 的 `julianday`，切 Oracle 要换成 `(r.AuditedAt - e.CompletedAt) * 24 * 60` 之类的等价写法。
 
 ## 与桌面版的关系
 
@@ -162,10 +244,14 @@ dotnet run --project riswebdemo
 ```
 riswebdemo/
 ├── Controllers/        控制器：只做参数接收、调用服务、跳转
+│   └── ReportCenterController.cs   报表目录 / 运行 / 设计器 / 预览接口
 ├── Data/               AppDbContext、种子数据
+│   └── ReportFieldDefaults.cs      可统计字段元数据与默认报表（加指标只改这里）
 ├── Models/             实体、枚举、枚举显示映射
 ├── Services/           业务逻辑、状态机、权限守卫、审计、PACS 模拟、工作量统计
+│   └── ReportCenterService.cs      勾选 → SQL 生成 → 执行 → 导出
 ├── Views/              Razor 视图（Shared/_Layout 为主布局）
+│   └── ReportCenter/   Index（目录）/ Run（运行）/ Build（设计器）
 ├── wwwroot/
 │   ├── css/site.css    设计系统：颜色令牌、组件、响应式
 │   └── js/site.js      防重复提交、项目—设备联动
@@ -218,7 +304,9 @@ RIS 管流程，PACS 管图像，两者通过检查号关联：
 - 使用 `EnsureCreated` 建库，不支持表结构增量迁移（生产应改用 Migrations）；
 - 未实现细粒度 RBAC、CSRF 之外的接口鉴权策略与自动化测试；
 - PACS 对接为模拟实现，未接真实 DICOM Worklist / Storage 服务；
-- 工作量报表按报告审核时间归属统计区间，未做跨月结转与工作量二次审核流程。
+- 工作量报表按报告审核时间归属统计区间，未做跨月结转与工作量二次审核流程；
+- 报表中心只支持单数据集单表连接，不支持多数据集联合与子查询；输出为表格，未做图表；
+- 报表中心未做「定时执行 / 邮件推送」「按角色或科室的报表级权限」。
 
 ## 后续可扩展
 
@@ -226,4 +314,5 @@ RIS 管流程，PACS 管图像，两者通过检查号关联：
 - 报告质控规则（所见与意见矛盾检测）
 - 报告模板库与 PDF 导出
 - 检查量、设备利用率等统计报表
+- 报表中心增图表视图与定时推送
 - 切换到 Oracle / PostgreSQL 并引入 Migrations

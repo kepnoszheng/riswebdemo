@@ -51,10 +51,17 @@
     <div class="card">
         <div class="card-head">
             <span class="card-title">报告编辑</span>
-            @if (report is not null)
-            {
-                <span class="tag @report.Status.ReportStatusCss()">@report.Status.ReportStatusText()</span>
-            }
+            <div class="flex center gap-8">
+                @if (exam is not null)
+                {
+                    <a class="btn btn-secondary btn-sm" asp-controller="Viewer" asp-action="Index"
+                       asp-route-examId="@exam.Id" target="_blank">调阅影像</a>
+                }
+                @if (report is not null)
+                {
+                    <span class="tag @report.Status.ReportStatusCss()">@report.Status.ReportStatusText()</span>
+                }
+            </div>
         </div>
         <div class="card-body">
             @if (exam is null)

@@ -53,6 +53,7 @@ flowchart LR
 | 用户管理 | 新增用户、重置密码、启用/停用 |
 | 审计日志 | 关键操作留痕，记录操作人、动作、明细与时间 |
 | 工作量报表 | 按医生统计报告书写量与审核量，口径与模板可在网页上配置 |
+| 影像调阅 | 报告与审核页面一键调阅 PACS 影像，带调阅审计 |
 
 ### 角色与权限
 
@@ -180,6 +181,36 @@ RIS 管流程，PACS 管图像，两者通过检查号关联：
 - `Services/PacsService.cs` 模拟申请单下发，做了幂等处理：同一检查只推送一次。
 
 本项目**不解析、不存储 DICOM 图像**。
+
+### 医生阅片怎么调 PACS
+
+调阅的本质是：RIS 把 **StudyInstanceUID** 交给 PACS，由 PACS/阅片器取图渲染。常见三种集成方式：
+
+| 方式 | 做法 | 适用 |
+|---|---|---|
+| URL 调阅 | 拼参数直接打开 Web 阅片器 | 目前最主流，换 PACS 只改 URL 模板 |
+| DICOM Query/Retrieve | C-FIND 查 UID + C-MOVE 把影像推到工作站 | 传统 PACS，桌面端 |
+| 厂商控件 | 嵌入 ActiveX / COM / .NET 控件 | 桌面客户端 |
+
+本项目实现的是**第一种**，配置在 `appsettings.json`：
+
+```json
+"Pacs": {
+  "Mode": "Mock",
+  "ViewerUrlTemplate": "http://pacs.hospital.local/viewer/index.html?studyUID={studyUid}&patientId={patientId}&accessionNo={accessionNo}",
+  "AeTitle": "RIS_SCU",
+  "Host": "10.0.0.21",
+  "Port": 104,
+  "DestinationAe": "VIEWER_WS"
+}
+```
+
+- `Mode = Mock`：跳到站内 `/Viewer`，用界面占位说明链路，不依赖任何 PACS，断网可演示；
+- `Mode = WebViewer`：按模板拼真实地址，替换 `{studyUid}` `{accessionNo}` `{patientId}` 等占位符。**每家厂商参数名不同，实施时必须照接口文档逐字对齐**，这是最容易出错的地方。
+
+`PacsService.QueryRetrieveAsync` 里留了 C-FIND + C-MOVE 的注释骨架，包含 AE Title、目标工作站、急诊预取等实施要点，需要真实对接时按骨架引入 `fo-dicom` 补全。
+
+**调阅必须留痕**：每次打开阅片页都会写一条「调阅影像」审计（检查号 + 患者 + StudyInstanceUID + 操作人），这是等级评审和《网络安全法》对患者隐私数据访问的要求，也是实施时最容易被漏掉的一项。
 
 ## 已知局限
 

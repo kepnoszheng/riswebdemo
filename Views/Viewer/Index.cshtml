@@ -1,0 +1,141 @@
+@using RisWebDemo.Models
+@using RisWebDemo.Services
+@model Exam
+@{
+    Layout = null;
+    var pacs = ViewData["Pacs"] as PacsOptions;
+    var accessedAt = ViewData["AccessedAt"] as DateTime?;
+    var operatorName = ViewData["Operator"] as string;
+    var sequences = new[] { ("LOCALIZER", 1, "定位像"), ("AXIAL", 24, "轴位"), ("SAGITTAL", 18, "矢状位") };
+}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>影像调阅 · @Model.ExamNo</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="viewer-body">
+<div class="viewer-shell">
+
+    <header class="viewer-top">
+        <a class="viewer-back" href="javascript:window.close()" title="关闭阅片窗口">‹ 关闭</a>
+        <div class="viewer-patient">
+            <strong>@Model.Patient?.Name</strong>
+            <span class="viewer-sep">|</span>
+            <span>@Model.Patient?.Gender · @Model.Patient?.Age 岁</span>
+            <span class="viewer-sep">|</span>
+            <span>@Model.Patient?.PatientNo</span>
+        </div>
+        <div class="viewer-study">
+            <span class="viewer-chip">@Model.Modality?.Code</span>
+            <span>@Model.ExamItem?.Name</span>
+            <span class="viewer-sep">|</span>
+            <span class="muted">@Model.ExamNo</span>
+            @if (Model.IsEmergency)
+            {
+                <span class="tag tag-red" style="margin-left:8px">急诊</span>
+            }
+        </div>
+        <div class="viewer-top-right">
+            <span class="muted">@accessedAt?.ToString("yyyy-MM-dd HH:mm:ss")</span>
+        </div>
+    </header>
+
+    <div class="viewer-main">
+
+        <aside class="viewer-series">
+            <div class="viewer-panel-title">序列</div>
+            @foreach (var (code, count, label) in sequences)
+            {
+                <div class="series-item @(code == "AXIAL" ? "active" : "")">
+                    <div class="series-thumb">
+                        <span>@count</span>
+                    </div>
+                    <div class="series-meta">
+                        <strong>@code</strong>
+                        <span>@label · @count 幅</span>
+                    </div>
+                </div>
+            }
+            <div class="viewer-panel-note">演示占位序列，非真实影像</div>
+        </aside>
+
+        <section class="viewer-canvas">
+            <div class="canvas-frame">
+                <div class="canvas-corner tl">R</div>
+                <div class="canvas-corner tr">L</div>
+                <div class="canvas-corner bl">@Model.BodyPart</div>
+                <div class="canvas-corner br">@Model.Modality?.Code</div>
+                <div class="canvas-center">
+                    <div class="canvas-title">DICOM 图像未接入</div>
+                    <p>
+                        这是调阅链路的界面占位。<br />
+                        真实环境中，此处由 PACS 按 StudyInstanceUID 返回序列影像渲染，<br />
+                        RIS 只负责传 UID 与患者上下文，不处理像素数据。
+                    </p>
+                    <div class="canvas-uid">@Model.StudyInstanceUid</div>
+                </div>
+            </div>
+            <div class="canvas-toolbar">
+                <span>窗宽/窗位 —</span>
+                <span>缩放 100%</span>
+                <span>层厚 —</span>
+                <span class="muted">演示环境不提供测量与调窗</span>
+            </div>
+        </section>
+
+        <aside class="viewer-info">
+            <div class="viewer-panel-title">检查信息</div>
+            <dl class="viewer-kv">
+                <dt>Accession No</dt>
+                <dd>@Model.ExamNo</dd>
+
+                <dt>Study UID</dt>
+                <dd class="uid">@Model.StudyInstanceUid</dd>
+
+                <dt>检查项目</dt>
+                <dd>@Model.ExamItem?.Name</dd>
+
+                <dt>检查部位</dt>
+                <dd>@Model.BodyPart</dd>
+
+                <dt>申请科室</dt>
+                <dd>@(Model.Department?.Name ?? "—")</dd>
+
+                <dt>申请医生</dt>
+                <dd>@(string.IsNullOrWhiteSpace(Model.RequestDoctor) ? "—" : Model.RequestDoctor)</dd>
+
+                <dt>临床诊断</dt>
+                <dd>@(string.IsNullOrWhiteSpace(Model.ClinicalDiagnosis) ? "—" : Model.ClinicalDiagnosis)</dd>
+            </dl>
+
+            <div class="viewer-panel-title">PACS 对接</div>
+            <dl class="viewer-kv">
+                <dt>调阅模式</dt>
+                <dd>@(pacs?.IsMock == true ? "Mock（站内模拟）" : "WebViewer（真实 PACS）")</dd>
+
+                <dt>PACS 地址</dt>
+                <dd>@($"{pacs?.Host}:{pacs?.Port}")</dd>
+
+                <dt>SCU AE</dt>
+                <dd>@pacs?.AeTitle</dd>
+
+                <dt>接收 AE</dt>
+                <dd>@pacs?.DestinationAe</dd>
+
+                <dt>调阅人</dt>
+                <dd>@operatorName</dd>
+            </dl>
+        </aside>
+
+    </div>
+
+    <footer class="viewer-foot">
+        本次调阅已写入审计日志 · 调阅时间 @accessedAt?.ToString("HH:mm:ss") · 仅供演示，无真实影像数据
+    </footer>
+
+</div>
+</body>
+</html>

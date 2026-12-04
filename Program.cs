@@ -17,6 +17,9 @@ builder.Services.AddHttpContextAccessor();
 // 业务服务
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<AuditService>();
+
+// PACS 对接参数：调阅模式、阅片器地址模板、AE Title 都在 appsettings.json 里换
+builder.Services.Configure<PacsOptions>(builder.Configuration.GetSection(PacsOptions.Section));
 builder.Services.AddScoped<PacsService>();
 builder.Services.AddScoped<ExamService>();
 builder.Services.AddScoped<ReportService>();
